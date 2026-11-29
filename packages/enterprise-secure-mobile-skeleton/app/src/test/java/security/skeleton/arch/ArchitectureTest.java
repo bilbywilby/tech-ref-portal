@@ -4,14 +4,18 @@ import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.lang.ArchRule;
+import java.util.regex.Pattern;
 import org.junit.Test;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 public class ArchitectureTest {
 
-    private static final ImportOption IGNORE_GENERATED_ANDROID = location ->
-            !location.matches(".*/(R|R\\$.*|BuildConfig)\\.class$");
+    private static final Pattern GENERATED_ANDROID_CLASS =
+            Pattern.compile(".*/(R|R\\$.*|BuildConfig)\\.class$");
+
+    private static final ImportOption IGNORE_GENERATED_ANDROID =
+            location -> !location.matches(GENERATED_ANDROID_CLASS);
 
     private static final JavaClasses IMPORTED_CLASSES = new ClassFileImporter()
             .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
