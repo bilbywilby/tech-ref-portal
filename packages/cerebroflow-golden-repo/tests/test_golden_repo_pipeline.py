@@ -20,7 +20,7 @@ from cerebroflow_golden.audit_and_transport import (
     verify_sha256_digest,
 )
 from cerebroflow_golden.cli import run_cli
-from cerebroflow_golden.errors import NetworkError, SchemaError, VerificationError
+from cerebroflow_golden.errors import ConfigError, DeploymentError, NetworkError, SchemaError, VerificationError
 from cerebroflow_golden.plugins import BasePlugin, ManifestAuditPlugin, discover_plugins
 from cerebroflow_golden.verification_and_schema import (
     extract_der_cert_fingerprints,
@@ -284,6 +284,25 @@ class GoldenRepoPipelineTests(unittest.TestCase):
                 rc_der = run_cli(["--manifest", str(valid_manifest), "--der-file", str(missing_der)])
             self.assertEqual(rc_der, 1)
             self.assertTrue(err_buf_der.getvalue().startswith("Error: "))
+
+    def test_discover_plugins_error_handling(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            self.assertEqual(
+                [p.name for p in discover_plugins(extra_plugin_dir=tmp_path / "nonexistent")],
+                ["manifest_audit"],
+            )
+
+            not_a_dir = tmp_path / "file.txt"
+            not_a_dir.write_text("x", encoding="utf-8")
+            with self.assertRaises(ConfigError):
+                discover_plugins(extra_plugin_dir=not_a_dir)
+
+            broken_dir = tmp_path / "broken_plugins"
+            broken_dir.mkdir()
+            (broken_dir / "bad_plugin.py").write_text("raise RuntimeError('boom')\n", encoding="utf-8")
+            with self.assertRaises(DeploymentError):
+                discover_plugins(extra_plugin_dir=broken_dir)
 
 
 if __name__ == "__main__":
