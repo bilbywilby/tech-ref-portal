@@ -256,6 +256,35 @@ class GoldenRepoPipelineTests(unittest.TestCase):
             self.assertTrue(emitted_file.is_file())
             self.assertEqual(stat.S_IMODE(emitted_file.stat().st_mode), 0o600)
 
+    def test_cli_fails_closed_on_missing_manifest_or_der_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            missing_manifest = tmp_path / "missing_manifest.json"
+            err_buf = io.StringIO()
+            with patch("sys.stderr", err_buf):
+                rc_manifest = run_cli(["--manifest", str(missing_manifest)])
+            self.assertEqual(rc_manifest, 1)
+            self.assertTrue(err_buf.getvalue().startswith("Error: "))
+
+            valid_manifest = tmp_path / "manifest.json"
+            valid_manifest.write_text(
+                json.dumps(
+                    {
+                        "version": 1,
+                        "repo_url": "https://fdroid.example.org/repo",
+                        "sha256": "d" * 64,
+                        "fingerprints": ["e" * 64],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            missing_der = tmp_path / "missing.der"
+            err_buf_der = io.StringIO()
+            with patch("sys.stderr", err_buf_der):
+                rc_der = run_cli(["--manifest", str(valid_manifest), "--der-file", str(missing_der)])
+            self.assertEqual(rc_der, 1)
+            self.assertTrue(err_buf_der.getvalue().startswith("Error: "))
+
 
 if __name__ == "__main__":
     unittest.main()
