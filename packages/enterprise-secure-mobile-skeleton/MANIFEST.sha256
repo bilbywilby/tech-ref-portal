@@ -16,12 +16,12 @@ b105d36cfc40a8b5f13ab33c588c84b19d09b007f8550cb378b6149f1c774726  ./core/domain/
 b65e95214c2dd27ef6499a96fb86913a17b0ae73e28116db6e7632051192e3e3  ./core/security/build.gradle.kts
 daa0fb1f32ba7ea85a07ef6302ab3d58c3407d7fd2aa03ec132cb9e38e8d9849  ./core/security/src/main/AndroidManifest.xml
 6fcb5b1c581427d55d7c46194d571125026176c95b7476ad57633d7bfff3253c  ./core/security/src/main/kotlin/security/skeleton/core/security/AndroidKeystoreManager.kt
-7de9ee4dd91d8aaa63d772dc424f5616fb76f048fda3c04aaae36f87039c461e  ./core/security/src/main/kotlin/security/skeleton/core/security/AuditLogger.kt
+ee2b4bbf235b0d35d713c1395308c8a5236384de2aad16c47bd0e84ebd1d8ded  ./core/security/src/main/kotlin/security/skeleton/core/security/AuditLogger.kt
 ca34b6e8febd6026598de96f941826bb49b06ea04e1f16ce5c74ceb0869fb765  ./core/security/src/main/kotlin/security/skeleton/core/security/KeystoreProvider.kt
 cedb0f110eed4fd5a7143344f304f7f318c328540092951e7adcadcf765e7604  ./core/security/src/main/kotlin/security/skeleton/core/security/SecurityGuardResult.kt
 e96badff0b3468dadbb8fe8418a0744e5316154872ef7d484765071244d6ad48  ./core/security/src/main/kotlin/security/skeleton/core/security/SpkiCertificatePinnerConfig.kt
 1f2197c6ff82124b6e0109643550cc04ff6439a12b04a5c304071e75827725ae  ./core/security/src/test/kotlin/security/skeleton/core/security/AndroidKeystoreManagerTest.kt
-7247d9ff012af852de078694a8b4c2b3e98a62e17edbe60203aa69f45406953e  ./core/security/src/test/kotlin/security/skeleton/core/security/AuditLoggerTest.kt
+941fe36bf3effec867e1cfbfb48f934cbf2daa95fc560499bd3b4c8bf6acfae5  ./core/security/src/test/kotlin/security/skeleton/core/security/AuditLoggerTest.kt
 d3221a2e3d5910c78a3f97726c97909b3fc291ec77e44d2d95e0bf5a76d46b46  ./core/security/src/test/kotlin/security/skeleton/core/security/SecurityGuardResultTest.kt
 fabde324fe51573f059eb716d5a36226065245cb113e4c0c38d1dd049dd70572  ./core/security/src/test/kotlin/security/skeleton/core/security/SpkiCertificatePinnerConfigTest.kt
 ffe031a7d9e5621746be78051be62a63a6d5e4b10dd2fe586880ff5ac5c22ba5  ./core/ui/build.gradle.kts

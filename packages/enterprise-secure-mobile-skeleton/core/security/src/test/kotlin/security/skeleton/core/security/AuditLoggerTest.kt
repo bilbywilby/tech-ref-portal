@@ -1,5 +1,7 @@
 package security.skeleton.core.security
 
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -35,9 +37,6 @@ class AuditLoggerTest {
         val original = logger.append("ENTRY_SAVE", "journal", "id=j-1", 1000L)
         val mutated = original.copy(detail = "id=j-999")
 
-        val snap = logger.snapshot().toMutableList()
-        snap[0] = mutated
-
         val field = AuditLogger::class.java.getDeclaredField("records")
         field.isAccessible = true
         @Suppress("UNCHECKED_CAST")
@@ -51,5 +50,29 @@ class AuditLoggerTest {
     fun failsClosedWhenIntegrityCheckFails() {
         val logger = AuditLogger(AuditTestKeystoreProvider(valid = false))
         logger.append("ENTRY_DELETE", "journal", "id=j-1", 3000L)
+    }
+
+    @Test
+    fun serializesConcurrentAppendsWithoutBreakingChain() {
+        val logger = AuditLogger(AuditTestKeystoreProvider(valid = true))
+        val pool = Executors.newFixedThreadPool(4)
+        try {
+            val tasks = (1..20).map { idx ->
+                Callable {
+                    logger.append("CONCURRENT_OP", "worker", "op=$idx", 10_000L + idx)
+                }
+            }
+            val futures = pool.invokeAll(tasks)
+            for (f in futures) {
+                f.get()
+            }
+        } finally {
+            pool.shutdown()
+        }
+
+        val snap = logger.snapshot()
+        assertEquals(20, snap.size)
+        assertEquals((1L..20L).toList(), snap.map { it.sequence })
+        assertTrue(logger.verifyChain())
     }
 }

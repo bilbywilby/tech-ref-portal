@@ -2,6 +2,8 @@ package security.skeleton.core.security
 
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 data class AuditRecord(
     val sequence: Long,
@@ -16,6 +18,7 @@ data class AuditRecord(
 class AuditLogger(
     private val provider: KeystoreProvider = DefaultKeystoreProvider()
 ) {
+    private val lock = ReentrantLock()
     private val records = mutableListOf<AuditRecord>()
 
     fun append(
@@ -23,7 +26,7 @@ class AuditLogger(
         actor: String,
         detail: String,
         timestampEpochMs: Long
-    ): AuditRecord {
+    ): AuditRecord = lock.withLock {
         check(provider.verifyIntegrity()) { "AuditLogger blocked: keystore integrity check failed" }
         require(eventType.isNotBlank()) { "eventType must not be blank" }
         require(actor.isNotBlank()) { "actor must not be blank" }
@@ -44,25 +47,27 @@ class AuditLogger(
             recordHashHex = digest
         )
         records.add(record)
-        return record
+        record
     }
 
-    fun snapshot(): List<AuditRecord> = records.toList()
+    fun snapshot(): List<AuditRecord> = lock.withLock {
+        records.toList()
+    }
 
-    fun verifyChain(): Boolean {
+    fun verifyChain(): Boolean = lock.withLock {
         var expectedPrev = GENESIS_HASH
         var expectedSeq = 1L
         for (rec in records) {
-            if (rec.sequence != expectedSeq) return false
-            if (rec.previousHashHex != expectedPrev) return false
+            if (rec.sequence != expectedSeq) return@withLock false
+            if (rec.previousHashHex != expectedPrev) return@withLock false
             val recomputed = sha256Hex(
                 "${rec.sequence}|${rec.timestampEpochMs}|${rec.eventType}|${rec.actor}|${rec.detail}|${rec.previousHashHex}"
             )
-            if (rec.recordHashHex != recomputed) return false
+            if (rec.recordHashHex != recomputed) return@withLock false
             expectedPrev = rec.recordHashHex
             expectedSeq += 1L
         }
-        return true
+        true
     }
 
     private fun sha256Hex(input: String): String {
