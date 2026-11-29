@@ -185,6 +185,35 @@ class GoldenRepoPipelineTests(unittest.TestCase):
             self.assertEqual(stat.S_IMODE(audit_file.stat().st_mode), 0o600)
             self.assertEqual(stat.S_IMODE(custom_file.stat().st_mode), 0o600)
 
+    def test_cli_fails_closed_on_invalid_flags_and_mismatched_fingerprint(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            manifest_file = tmp_path / "manifest.json"
+            manifest_file.write_text(
+                json.dumps(
+                    {
+                        "version": 1,
+                        "repo_url": "https://fdroid.example.org/repo",
+                        "sha256": "a" * 64,
+                        "fingerprints": ["b" * 64],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            out_dir = tmp_path / "out_dir"
+
+            for bad_args in (
+                ["--manifest", str(manifest_file), "--emit-report"],
+                ["--manifest", str(manifest_file), "--output-dir", str(out_dir)],
+                ["--manifest", str(manifest_file), "--der-hex", "not-hex"],
+                ["--manifest", str(manifest_file), "--der-hex", "3082010a0282010100"],
+            ):
+                err_buf = io.StringIO()
+                with patch("sys.stderr", err_buf):
+                    rc = run_cli(bad_args)
+                self.assertEqual(rc, 1)
+                self.assertTrue(err_buf.getvalue().startswith("Error: "))
+
 
 if __name__ == "__main__":
     unittest.main()
