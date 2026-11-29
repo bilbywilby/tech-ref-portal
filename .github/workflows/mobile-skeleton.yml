@@ -46,3 +46,12 @@ jobs:
       - name: Run manifest, ArchUnit, and module unit tests
         run: |
           sh "${GITHUB_WORKSPACE}/scripts/verify_mobile_skeleton.sh" "${GITHUB_WORKSPACE}"
+
+      - name: Print JUnit XML reports on test failure
+        if: failure()
+        run: |
+          for xml in "${GITHUB_WORKSPACE}"/packages/enterprise-secure-mobile-skeleton/app/build/test-results/testReleaseUnitTest/TEST-*.xml; do
+            [ -f "$xml" ] || continue
+            printf '=== %s ===\n' "$xml"
+            cat "$xml"
+          done
