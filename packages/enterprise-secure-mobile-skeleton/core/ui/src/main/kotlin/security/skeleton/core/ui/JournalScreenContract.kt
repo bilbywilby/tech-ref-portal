@@ -1,56 +1,62 @@
 package security.skeleton.core.ui
 
-data class JournalEntrySummary(
-    val id: String,
-    val title: String,
-    val createdAtEpochMs: Long
-)
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
+import security.skeleton.core.domain.JournalEntry
 
-data class JournalScreenState(
-    val isLoading: Boolean = false,
-    val entries: List<JournalEntrySummary> = emptyList(),
-    val selectedEntryId: String? = null,
-    val draftTitle: String = "",
-    val draftBody: String = "",
-    val errorMessage: String? = null
-)
-
-sealed interface JournalScreenEvent {
-    data object RefreshRequested : JournalScreenEvent
-    data class DraftTitleChanged(val value: String) : JournalScreenEvent
-    data class DraftBodyChanged(val value: String) : JournalScreenEvent
-    data object SaveDraftClicked : JournalScreenEvent
-    data class EntrySelected(val entryId: String?) : JournalScreenEvent
-    data class DeleteEntryRequested(val entryId: String) : JournalScreenEvent
-    data object ErrorDismissed : JournalScreenEvent
+sealed interface JournalUiEvent {
+    data class EntryDraftChanged(val title: String, val body: String) : JournalUiEvent
+    data class EntrySaved(val entry: JournalEntry) : JournalUiEvent
+    data class EntryDeleted(val entryId: String) : JournalUiEvent
+    data class ErrorRaised(val message: String) : JournalUiEvent
+    data object ErrorCleared : JournalUiEvent
 }
 
-fun reduceJournalScreenState(
-    current: JournalScreenState,
-    event: JournalScreenEvent
-): JournalScreenState = when (event) {
-    is JournalScreenEvent.RefreshRequested -> current.copy(
-        isLoading = true,
-        errorMessage = null
-    )
-    is JournalScreenEvent.DraftTitleChanged -> current.copy(
-        draftTitle = event.value
-    )
-    is JournalScreenEvent.DraftBodyChanged -> current.copy(
-        draftBody = event.value
-    )
-    is JournalScreenEvent.SaveDraftClicked -> current.copy(
-        isLoading = true,
-        errorMessage = null
-    )
-    is JournalScreenEvent.EntrySelected -> current.copy(
-        selectedEntryId = event.entryId
-    )
-    is JournalScreenEvent.DeleteEntryRequested -> current.copy(
-        isLoading = true,
-        errorMessage = null
-    )
-    is JournalScreenEvent.ErrorDismissed -> current.copy(
-        errorMessage = null
-    )
+class JournalScreenStateHolder(
+    initialState: JournalUiState = JournalUiState()
+) {
+    private val lock = ReentrantLock()
+    private var state: JournalUiState = initialState
+
+    fun currentState(): JournalUiState = lock.withLock {
+        state
+    }
+
+    fun reduce(event: JournalUiEvent): JournalUiState = lock.withLock {
+        state = when (event) {
+            is JournalUiEvent.EntryDraftChanged -> {
+                state.copy(
+                    draftTitle = event.title,
+                    draftBody = event.body,
+                    errorMessage = null
+                )
+            }
+            is JournalUiEvent.EntrySaved -> {
+                require(event.entry.id.isNotBlank()) { "JournalEntry.id must not be blank" }
+                require(event.entry.title.isNotBlank()) { "JournalEntry.title must not be blank" }
+                val updated = state.entries.filterNot { it.id == event.entry.id } + event.entry
+                state.copy(
+                    entries = updated,
+                    draftTitle = "",
+                    draftBody = "",
+                    errorMessage = null
+                )
+            }
+            is JournalUiEvent.EntryDeleted -> {
+                if (event.entryId.isBlank()) return@withLock state
+                state.copy(
+                    entries = state.entries.filterNot { it.id == event.entryId },
+                    errorMessage = null
+                )
+            }
+            is JournalUiEvent.ErrorRaised -> {
+                require(event.message.isNotBlank()) { "errorMessage must not be blank" }
+                state.copy(errorMessage = event.message)
+            }
+            is JournalUiEvent.ErrorCleared -> {
+                state.copy(errorMessage = null)
+            }
+        }
+        state
+    }
 }
