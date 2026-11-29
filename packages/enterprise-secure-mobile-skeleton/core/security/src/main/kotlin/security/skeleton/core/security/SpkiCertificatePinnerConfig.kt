@@ -1,31 +1,58 @@
 package security.skeleton.core.security
 
-data class SpkiPinSpec(
-    val hostPattern: String,
-    val primarySha256Spki: String,
-    val backupSha256Spki: String,
-    val requireTls13: Boolean = true
-)
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 class SpkiCertificatePinnerConfig(
-    private val specs: List<SpkiPinSpec>
+    initialPins: Map<String, Set<String>> = emptyMap()
 ) {
-    fun validate(): List<SpkiPinSpec> {
-        specs.forEach { spec ->
-            require(spec.hostPattern.isNotBlank()) { "Host pattern must not be blank" }
-            require(spec.primarySha256Spki.startsWith("sha256/")) {
-                "Primary SPKI pin must use sha256/ prefix for ${spec.hostPattern}"
-            }
-            require(spec.backupSha256Spki.startsWith("sha256/")) {
-                "Backup SPKI pin must use sha256/ prefix for ${spec.hostPattern}"
-            }
-            require(spec.primarySha256Spki != spec.backupSha256Spki) {
-                "Backup SPKI pin must differ from primary pin for ${spec.hostPattern}"
+    private val lock = ReentrantLock()
+    private val pinsByHost = LinkedHashMap<String, LinkedHashSet<String>>()
+
+    init {
+        for ((host, pins) in initialPins) {
+            for (pin in pins) {
+                registerPinInternal(host, pin)
             }
         }
-        return specs.toList()
     }
 
-    fun pinForHost(host: String): SpkiPinSpec? =
-        validate().firstOrNull { it.hostPattern.equals(host, ignoreCase = true) }
+    fun registerPin(host: String, sha256Pin: String): SecurityGuardResult<String> = lock.withLock {
+        val normalizedHost = host.trim().lowercase()
+        val normalizedPin = normalizePin(sha256Pin)
+            ?: return@withLock SecurityGuardResult.Failure("Invalid SPKI SHA-256 pin format")
+        if (normalizedHost.isEmpty()) {
+            return@withLock SecurityGuardResult.Failure("Host must not be blank")
+        }
+        registerPinInternal(normalizedHost, normalizedPin)
+        SecurityGuardResult.Success(normalizedPin)
+    }
+
+    fun verifyPin(host: String, candidatePin: String): Boolean = lock.withLock {
+        val normalizedHost = host.trim().lowercase()
+        val normalizedPin = normalizePin(candidatePin) ?: return@withLock false
+        val hostPins = pinsByHost[normalizedHost] ?: return@withLock false
+        hostPins.contains(normalizedPin)
+    }
+
+    fun pinsForHost(host: String): Set<String> = lock.withLock {
+        pinsByHost[host.trim().lowercase()]?.toSet().orEmpty()
+    }
+
+    private fun registerPinInternal(normalizedHost: String, normalizedPin: String) {
+        val bucket = pinsByHost.getOrPut(normalizedHost) { LinkedHashSet() }
+        bucket.add(normalizedPin)
+    }
+
+    private fun normalizePin(raw: String): String? {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return null
+        val base64Part = if (trimmed.startsWith("sha256/", ignoreCase = true)) {
+            trimmed.substringAfter('/')
+        } else {
+            trimmed
+        }.trim()
+        if (base64Part.length < 40 || base64Part.length > 64) return null
+        return "sha256/$base64Part"
+    }
 }
