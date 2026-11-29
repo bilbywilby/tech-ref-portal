@@ -36,7 +36,7 @@ class SkeletonApplication(
         } catch (ex: IllegalStateException) {
             return@withLock SecurityGuardResult.Failure(ex.message ?: "SQLCipher session guard failed")
         }
-        auditLogger.append("APP_BOOTSTRAP:$activeAlias")
+        auditLogger.append("APP_BOOTSTRAP", "SkeletonApplication", "activeAlias=$activeAlias", System.currentTimeMillis())
         initialized = true
         SecurityGuardResult.Success(activeAlias)
     }
