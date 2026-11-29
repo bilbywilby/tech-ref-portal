@@ -408,5 +408,47 @@ class GoldenRepoPipelineTests(unittest.TestCase):
                 discover_plugins(extra_plugin_dir=broken_dir)
 
 
+    def test_plugin_non_subclass_and_cli_output_file_error(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            non_plugin_dir = tmp_path / "non_plugin_dir"
+            non_plugin_dir.mkdir()
+            (non_plugin_dir / "helper_only.py").write_text(
+                "VALUE = 123\n",
+                encoding="utf-8",
+            )
+            plugins = discover_plugins(extra_plugin_dir=non_plugin_dir)
+            self.assertEqual([p.name for p in plugins], ["manifest_audit"])
+
+            der_bytes = b"\x30\x82\x01\x0a\x02\x82\x01\x01\x00\x77\x88\x99"
+            fp = extract_der_cert_fingerprints(der_bytes)[0]
+            manifest_file = tmp_path / "manifest.json"
+            manifest_file.write_text(
+                json.dumps(
+                    {
+                        "version": 1,
+                        "repo_url": "https://fdroid.example.org/repo",
+                        "sha256": "a" * 64,
+                        "fingerprints": [fp],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            file_as_out_dir = tmp_path / "not_a_directory"
+            file_as_out_dir.write_text("occupied", encoding="utf-8")
+
+            with self.assertRaises(FileExistsError):
+                run_cli(
+                    [
+                        "--manifest",
+                        str(manifest_file),
+                        "--der-hex",
+                        der_bytes.hex(),
+                        "--emit-report",
+                        "--output-dir",
+                        str(file_as_out_dir),
+                    ]
+                )
+
 if __name__ == "__main__":
     unittest.main()
