@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import logging
 from pathlib import Path
 import random
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from cerebroflow_golden.audit_and_transport import (
     CacheEntry,
@@ -16,7 +18,9 @@ from cerebroflow_golden.audit_and_transport import (
     evaluate_repositories_concurrently,
     verify_sha256_digest,
 )
+from cerebroflow_golden.cli import run_cli
 from cerebroflow_golden.errors import NetworkError, SchemaError, VerificationError
+from cerebroflow_golden.plugins import BasePlugin, ManifestAuditPlugin, discover_plugins
 from cerebroflow_golden.verification_and_schema import (
     extract_der_cert_fingerprints,
     validate_manifest_schema,
@@ -115,6 +119,48 @@ class GoldenRepoPipelineTests(unittest.TestCase):
 
         with self.assertRaises(SchemaError):
             validate_manifest_schema('{"version": 0}')
+
+    def test_plugin_discovery_and_cli_verification(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            plugin_dir = tmp_path / "output_plugins"
+            plugin_dir.mkdir()
+            (plugin_dir / "custom_exporter.py").write_text(
+                "from cerebroflow_golden.plugins import BasePlugin\n"
+                "class Plugin(BasePlugin):\n"
+                "    name = 'custom_exporter'\n"
+                "    def render(self, report):\n"
+                "        return report['repo_url']\n",
+                encoding="utf-8",
+            )
+            loaded = discover_plugins(extra_plugin_dir=plugin_dir)
+            self.assertEqual([p.name for p in loaded], ["manifest_audit", "custom_exporter"])
+            rendered = ManifestAuditPlugin().render(
+                {"repo_url": "https://fdroid.example.org/repo", "version": 1, "sha256": "a" * 64}
+            )
+            self.assertIn("https://fdroid.example.org/repo", rendered)
+
+            der_bytes = b"\x30\x82\x01\x0a\x02\x82\x01\x01\x00\x11\x22\x33"
+            fp = extract_der_cert_fingerprints(der_bytes)[0]
+            manifest_file = tmp_path / "manifest.json"
+            manifest_file.write_text(
+                json.dumps(
+                    {
+                        "version": 1,
+                        "repo_url": "https://fdroid.example.org/repo",
+                        "sha256": "a" * 64,
+                        "fingerprints": [fp],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            out_buf = io.StringIO()
+            with patch("sys.stdout", out_buf):
+                rc = run_cli(["--manifest", str(manifest_file), "--der-hex", der_bytes.hex()])
+            self.assertEqual(rc, 0)
+            payload = json.loads(out_buf.getvalue())
+            self.assertEqual(payload["matched_fingerprint"], fp)
+            self.assertEqual(payload["status"], "verified")
 
 
 if __name__ == "__main__":
