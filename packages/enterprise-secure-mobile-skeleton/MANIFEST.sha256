@@ -31,8 +31,8 @@ a2222e765fa0137cd172611054a180c8e81c5f43dc350de2dbd6c45ba664b7c7  ./core/ui/src/
 7a4b0b90b8b9f875a2ad0de9e02349deabde2b7a675e23852a34b2974b49e1bb  ./core/ui/src/test/kotlin/security/skeleton/core/ui/JournalScreenContractTest.kt
 422caed56a1d3363ded01f3e964fdbf9316d369846f8915583dced59cdfe0e5c  ./feature/journal/build.gradle.kts
 daa0fb1f32ba7ea85a07ef6302ab3d58c3407d7fd2aa03ec132cb9e38e8d9849  ./feature/journal/src/main/AndroidManifest.xml
-91a2e3da2049b3814248f4517a93ff296867443fe681536b6c99da0296fd7023  ./feature/journal/src/main/kotlin/security/skeleton/feature/journal/JournalController.kt
-312e9155bb52dcae69738b0f1853b00ed94f69b112f7dc500fd4e626fa5cc55b  ./feature/journal/src/test/kotlin/security/skeleton/feature/journal/JournalControllerTest.kt
+56031edb0153a174df43ad70e6210fd149061c478a6489a78278be9ee05036bc  ./feature/journal/src/main/kotlin/security/skeleton/feature/journal/JournalController.kt
+6b05bf1ffca852b00a723cf0277df6458d0589c5ce6d491c831069d15c9bcb95  ./feature/journal/src/test/kotlin/security/skeleton/feature/journal/JournalControllerTest.kt
 3d91f0932da99885c41e9dc4e85c9f9a2d3bfef4f0ad87473014dc0827a94884  ./gradle/wrapper/gradle-wrapper.properties
 08cf4c30fa695dfae2406aa2f10a645e2488c170df6c4fa0cd7311b605adaf19  ./gradlew
 f636d4ae27e2fbeaab9d40daa6c4c315059ecf4757ac3cfd6aa96985ad9a84e3  ./settings.gradle.kts
