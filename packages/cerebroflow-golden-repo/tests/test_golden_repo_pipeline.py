@@ -6,6 +6,7 @@ import json
 import logging
 from pathlib import Path
 import random
+import stat
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -154,13 +155,35 @@ class GoldenRepoPipelineTests(unittest.TestCase):
                 ),
                 encoding="utf-8",
             )
+            out_dir = tmp_path / "out_artifacts"
             out_buf = io.StringIO()
             with patch("sys.stdout", out_buf):
-                rc = run_cli(["--manifest", str(manifest_file), "--der-hex", der_bytes.hex()])
+                rc = run_cli(
+                    [
+                        "--manifest",
+                        str(manifest_file),
+                        "--der-hex",
+                        der_bytes.hex(),
+                        "--plugins-dir",
+                        str(plugin_dir),
+                        "--emit-report",
+                        "--output-dir",
+                        str(out_dir),
+                    ]
+                )
             self.assertEqual(rc, 0)
             payload = json.loads(out_buf.getvalue())
             self.assertEqual(payload["matched_fingerprint"], fp)
             self.assertEqual(payload["status"], "verified")
+
+            audit_file = out_dir / "manifest_audit.txt"
+            custom_file = out_dir / "custom_exporter.txt"
+            self.assertTrue(audit_file.is_file())
+            self.assertTrue(custom_file.is_file())
+            self.assertIn("https://fdroid.example.org/repo", audit_file.read_text(encoding="utf-8"))
+            self.assertEqual(custom_file.read_text(encoding="utf-8"), "https://fdroid.example.org/repo\n")
+            self.assertEqual(stat.S_IMODE(audit_file.stat().st_mode), 0o600)
+            self.assertEqual(stat.S_IMODE(custom_file.stat().st_mode), 0o600)
 
 
 if __name__ == "__main__":
