@@ -2,7 +2,7 @@ d32cdbcd6a841031db98ca9d55b599a5e0c185a5b886fc2d49a1c56e2db73be1  ./app/build.gr
 553b00e37de40b8a7da909d3a2230ba49ca031655a6a94fa35e3945d14fe5f34  ./app/src/main/AndroidManifest.xml
 3c188d08ae41301498c7b605577e1ca3d130672618481e5918748e4a38e4ef4a  ./app/src/main/kotlin/security/skeleton/app/SkeletonApplication.kt
 1fb71ee3f36ab28327cd65c942510e9879d2a518d903a37a9a15c01378bec3ce  ./app/src/test/java/security/skeleton/arch/ArchitectureTest.java
-99695bbabe184d79d2b9ae5ca93b1e4f9e880cac77e59bae8c5c520559e5b80d  ./app/src/test/kotlin/security/skeleton/app/SkeletonApplicationTest.kt
+a2f76ffc147cb04b56fdb7cebd929a36e288a00754c2cbb0e11fc10f17b18c1e  ./app/src/test/kotlin/security/skeleton/app/SkeletonApplicationTest.kt
 c2454e2a53c949154c97fa3fd1f956d3a682700cce5332b9fe0977685913d067  ./build.gradle.kts
 d30195541d85100228257417986739e3dfa853c1f0a71475464b8346cc10e3a6  ./core/data/build.gradle.kts
 daa0fb1f32ba7ea85a07ef6302ab3d58c3407d7fd2aa03ec132cb9e38e8d9849  ./core/data/src/main/AndroidManifest.xml

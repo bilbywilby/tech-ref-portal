@@ -35,7 +35,7 @@ class SkeletonApplicationTest {
 
         val second = app.bootstrap()
         assertTrue(second is SecurityGuardResult.Success)
-        assertEquals(1, app.auditLogger.entries().size)
+        assertEquals(1, app.auditLogger.snapshot().size)
     }
 
     @Test
@@ -44,7 +44,7 @@ class SkeletonApplicationTest {
         val result = app.bootstrap()
         assertTrue(result is SecurityGuardResult.Failure)
         assertFalse(app.isInitialized())
-        assertEquals(0, app.auditLogger.entries().size)
+        assertEquals(0, app.auditLogger.snapshot().size)
     }
 
     @Test
@@ -63,6 +63,6 @@ class SkeletonApplicationTest {
         }
 
         assertTrue(app.isInitialized())
-        assertEquals(1, app.auditLogger.entries().size)
+        assertEquals(1, app.auditLogger.snapshot().size)
     }
 }
