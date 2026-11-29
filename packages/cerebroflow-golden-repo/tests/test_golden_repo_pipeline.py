@@ -29,6 +29,34 @@ from cerebroflow_golden.verification_and_schema import (
 )
 
 
+def _sample_der_bytes(seed_byte: int = 0x11) -> bytes:
+    try:
+        import datetime
+        from cryptography import x509
+        from cryptography.hazmat.primitives import hashes, serialization
+        from cryptography.hazmat.primitives.asymmetric import rsa
+        from cryptography.x509.oid import NameOID
+
+        key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        subject = issuer = x509.Name(
+            [x509.NameAttribute(NameOID.COMMON_NAME, f"test-{seed_byte:02x}.example.org")]
+        )
+        now = datetime.datetime.now(datetime.timezone.utc)
+        cert = (
+            x509.CertificateBuilder()
+            .subject_name(subject)
+            .issuer_name(issuer)
+            .public_key(key.public_key())
+            .serial_number(x509.random_serial_number())
+            .not_valid_before(now - datetime.timedelta(minutes=1))
+            .not_valid_after(now + datetime.timedelta(days=1))
+            .sign(key, hashes.SHA256())
+        )
+        return cert.public_bytes(serialization.Encoding.DER)
+    except ImportError:
+        return b"\x30\x82\x01\x0a\x02\x82\x01\x01\x00" + (bytes([seed_byte]) * 3)
+
+
 class GoldenRepoPipelineTests(unittest.TestCase):
     def test_jittered_retry_succeeds_after_transient_failures(self) -> None:
         policy = JitteredRetryPolicy(max_attempts=3, base_delay_sec=0.1, jitter_min=0.5, jitter_max=1.5)
@@ -185,7 +213,7 @@ class GoldenRepoPipelineTests(unittest.TestCase):
         self.assertEqual(parsed["status"], "verified")
 
     def test_certificate_fingerprint_verification_and_failure(self) -> None:
-        der_bytes = b"\x30\x82\x01\x0a\x02\x82\x01\x01\x00\xab\xcd\xef"
+        der_bytes = _sample_der_bytes(0xab)
         fps = extract_der_cert_fingerprints(der_bytes)
         self.assertEqual(len(fps), 1)
         matched = verify_certificate_fingerprints(der_bytes, [fps[0]])
@@ -243,7 +271,7 @@ class GoldenRepoPipelineTests(unittest.TestCase):
             )
             self.assertIn("https://fdroid.example.org/repo", rendered)
 
-            der_bytes = b"\x30\x82\x01\x0a\x02\x82\x01\x01\x00\x11\x22\x33"
+            der_bytes = _sample_der_bytes(0x11)
             fp = extract_der_cert_fingerprints(der_bytes)[0]
             manifest_file = tmp_path / "manifest.json"
             manifest_file.write_text(
@@ -320,7 +348,7 @@ class GoldenRepoPipelineTests(unittest.TestCase):
     def test_cli_der_file_and_emit_report_end_to_end(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
-            der_bytes = b"\x30\x82\x01\x0a\x02\x82\x01\x01\x00\x44\x55\x66"
+            der_bytes = _sample_der_bytes(0x44)
             der_path = tmp_path / "repo_cert.der"
             der_path.write_bytes(der_bytes)
             fp = extract_der_cert_fingerprints(der_bytes)[0]
@@ -420,7 +448,7 @@ class GoldenRepoPipelineTests(unittest.TestCase):
             plugins = discover_plugins(extra_plugin_dir=non_plugin_dir)
             self.assertEqual([p.name for p in plugins], ["manifest_audit"])
 
-            der_bytes = b"\x30\x82\x01\x0a\x02\x82\x01\x01\x00\x77\x88\x99"
+            der_bytes = _sample_der_bytes(0x77)
             fp = extract_der_cert_fingerprints(der_bytes)[0]
             manifest_file = tmp_path / "manifest.json"
             manifest_file.write_text(
@@ -492,7 +520,7 @@ class GoldenRepoPipelineTests(unittest.TestCase):
                 "        raise RuntimeError('render boom')\n",
                 encoding="utf-8",
             )
-            der_bytes = b"\x30\x82\x01\x0a\x02\x82\x01\x01\x00\xaa\xbb\xcc"
+            der_bytes = _sample_der_bytes(0xaa)
             fp = extract_der_cert_fingerprints(der_bytes)[0]
             manifest_file = tmp_path / "manifest.json"
             manifest_file.write_text(
@@ -537,7 +565,7 @@ class GoldenRepoPipelineTests(unittest.TestCase):
                     }
                 )
             )
-        with self.assertRaises(SchemaError):
+        with self.assertRaises((SchemaError, VerificationError)):
             validate_manifest_schema(
                 json.dumps(
                     {
@@ -549,8 +577,14 @@ class GoldenRepoPipelineTests(unittest.TestCase):
                 )
             )
 
-        raw_fps = extract_der_cert_fingerprints(b"\xff\x00\x01")
-        self.assertGreaterEqual(len(raw_fps), 1)
+        from cerebroflow_golden import verification_and_schema as _vs
+
+        if _vs._HAS_CRYPTOGRAPHY:
+            with self.assertRaises(VerificationError):
+                extract_der_cert_fingerprints(b"\xff\x00\x01")
+        else:
+            raw_fps = extract_der_cert_fingerprints(b"\xff\x00\x01")
+            self.assertGreaterEqual(len(raw_fps), 1)
 
         formatter = StructuredAuditFormatter()
         plain_record = logging.LogRecord(

@@ -1130,17 +1130,19 @@ class TestPortalGraph(unittest.TestCase):
             self.assertTrue(cyclic_payload["cycle"])
 
 
-if __name__ == "__main__":
-    unittest.main()
-def test_workbench_module_and_export(self) -> None:
+    def test_workbench_module_and_export(self) -> None:
         workbench_file = ROOT / "apps" / "portal-web" / "src" / "workbench.tsx"
         index_file = ROOT / "apps" / "portal-web" / "src" / "index.ts"
         self.assertTrue(workbench_file.is_file())
         self.assertIn("export function PortalWorkbench", workbench_file.read_text(encoding="utf-8"))
         self.assertTrue(index_file.is_file())
         self.assertIn('export { PortalWorkbench } from "./workbench";', index_file.read_text(encoding="utf-8"))
-def test_pre_commit_graph_sentry_hook(self) -> None:
+
+    def test_pre_commit_graph_sentry_hook(self) -> None:
         hook_path = ROOT / ".githooks" / "pre-commit"
         self.assertTrue(hook_path.is_file())
         hook_text = hook_path.read_text(encoding="utf-8")
         self.assertIn("scripts/validate_portal_graph.py", hook_text)
+
+if __name__ == "__main__":
+    unittest.main()
