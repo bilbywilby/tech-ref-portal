@@ -36,4 +36,4 @@ daa0fb1f32ba7ea85a07ef6302ab3d58c3407d7fd2aa03ec132cb9e38e8d9849  ./feature/jour
 6b05bf1ffca852b00a723cf0277df6458d0589c5ce6d491c831069d15c9bcb95  ./feature/journal/src/test/kotlin/security/skeleton/feature/journal/JournalControllerTest.kt
 3d91f0932da99885c41e9dc4e85c9f9a2d3bfef4f0ad87473014dc0827a94884  ./gradle/wrapper/gradle-wrapper.properties
 08cf4c30fa695dfae2406aa2f10a645e2488c170df6c4fa0cd7311b605adaf19  ./gradlew
-f636d4ae27e2fbeaab9d40daa6c4c315059ecf4757ac3cfd6aa96985ad9a84e3  ./settings.gradle.kts
+8861e44fa000c52dcca541eb82a4eda99735bcb854c00e7b1b570676cc24f3c6  ./settings.gradle.kts
