@@ -230,7 +230,7 @@ class GoldenRepoPipelineTests(unittest.TestCase):
             json.dumps({"version": 1, "repo_url": "https://example.org", "sha256": "xyz", "fingerprints": ["b" * 64]}),
             json.dumps({"version": 1, "repo_url": "https://example.org", "sha256": "a" * 64, "fingerprints": []}),
         ):
-            with self.assertRaises((SchemaError, VerificationError)):
+            with self.assertRaises(SchemaError):
                 validate_manifest_schema(invalid_json)
 
         with self.assertRaises(VerificationError):
@@ -250,6 +250,25 @@ class GoldenRepoPipelineTests(unittest.TestCase):
 
         with self.assertRaises(SchemaError):
             validate_manifest_schema('{"version": 0}')
+
+    def test_fallback_schema_path_raises_schema_error(self) -> None:
+        from cerebroflow_golden import verification_and_schema as _vs
+
+        url = "https://fdroid.example.org/repo"
+        bad_manifests = (
+            {"version": 1, "repo_url": url, "sha256": "xyz", "fingerprints": ["b" * 64]},
+            {"version": 1, "repo_url": url, "sha256": "a" * 64, "fingerprints": [123]},
+            {"version": 1, "repo_url": url, "sha256": "a" * 64, "fingerprints": ["b" * 63]},
+        )
+        for manifest in bad_manifests:
+            with self.subTest(manifest=manifest):
+                with patch.object(_vs, "_HAS_JSONSCHEMA", False):
+                    with self.assertRaises(SchemaError):
+                        validate_manifest_schema(json.dumps(manifest))
+
+        valid = {"version": 1, "repo_url": url, "sha256": "a" * 64, "fingerprints": ["b" * 64]}
+        with patch.object(_vs, "_HAS_JSONSCHEMA", False):
+            self.assertEqual(validate_manifest_schema(json.dumps(valid))["version"], 1)
 
     def test_plugin_discovery_and_cli_verification(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -565,7 +584,7 @@ class GoldenRepoPipelineTests(unittest.TestCase):
                     }
                 )
             )
-        with self.assertRaises((SchemaError, VerificationError)):
+        with self.assertRaises(SchemaError):
             validate_manifest_schema(
                 json.dumps(
                     {

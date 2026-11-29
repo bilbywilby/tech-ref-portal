@@ -123,12 +123,18 @@ def validate_manifest_schema(manifest_json_text: str) -> dict[str, Any]:
     if not isinstance(repo_url, str) or not repo_url.strip():
         raise SchemaError("Manifest field 'repo_url' must be a non-empty string")
 
-    normalize_sha256_hex(str(data["sha256"]))
+    try:
+        normalize_sha256_hex(str(data["sha256"]))
+    except VerificationError as exc:
+        raise SchemaError(f"Manifest field 'sha256' invalid: {exc}") from exc
 
     fps = data["fingerprints"]
     if not isinstance(fps, list) or not fps:
         raise SchemaError("Manifest field 'fingerprints' must be a non-empty list")
     for fp in fps:
-        normalize_sha256_hex(str(fp))
+        try:
+            normalize_sha256_hex(str(fp))
+        except VerificationError as exc:
+            raise SchemaError(f"Manifest field 'fingerprints' invalid: {exc}") from exc
 
     return data
