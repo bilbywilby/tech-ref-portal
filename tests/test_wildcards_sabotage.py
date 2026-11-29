@@ -146,7 +146,10 @@ class TestWildcardsAndHandlerSabotage(unittest.TestCase):
                     remaining = oversized_len
                     while remaining > 0:
                         step = min(chunk_size, remaining)
-                        conn.send(b"x" * step)
+                        try:
+                            conn.send(b"x" * step)
+                        except (BrokenPipeError, ConnectionResetError):
+                            break
                         remaining -= step
 
                     resp = conn.getresponse()
