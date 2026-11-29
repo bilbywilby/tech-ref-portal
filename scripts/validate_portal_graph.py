@@ -22,12 +22,19 @@ def validate_graph(nodes: list[dict], repo_root: Path | None = None) -> list[str
             if not rel_path:
                 errors.append(f"{nid}: missing required field 'path'")
             else:
-                target = repo_root / rel_path
-                if not target.is_dir():
+                root_resolved = repo_root.resolve()
+                target = (repo_root / rel_path).resolve()
+                if target != root_resolved and root_resolved not in target.parents:
+                    errors.append(f"{nid}: workspace path '{rel_path}' escapes repository root")
+                elif not target.is_dir():
                     errors.append(f"{nid}: missing workspace directory '{rel_path}'")
 
+        raw_deps = node.get("dependsOn", [])
+        if raw_deps is not None and not isinstance(raw_deps, list):
+            errors.append(f"{nid}: 'dependsOn' must be a list")
+            raw_deps = []
         seen_deps: set[str] = set()
-        for dep in node.get("dependsOn", []):
+        for dep in (raw_deps or []):
             if dep in seen_deps:
                 errors.append(f"{nid}: duplicate dependency '{dep}'")
                 continue
@@ -84,6 +91,40 @@ def parse_registry_nodes(ts_text: str) -> list[dict]:
     return parsed
 
 
+import heapq
+
+def topological_build_order(nodes: list[dict]) -> list[str]:
+    if validate_graph(nodes):
+        return []
+    node_ids = sorted(
+        str(n["id"]) for n in nodes if isinstance(n, dict) and n.get("id")
+    )
+    in_degree: dict[str, int] = {nid: 0 for nid in node_ids}
+    dependents: dict[str, list[str]] = {nid: [] for nid in node_ids}
+    for node in nodes:
+        nid = str(node["id"])
+        seen_deps: set[str] = set()
+        for dep in node.get("dependsOn", []):
+            dep_id = str(dep)
+            if dep_id in seen_deps:
+                continue
+            seen_deps.add(dep_id)
+            in_degree[nid] += 1
+            dependents[dep_id].append(nid)
+    for kids in dependents.values():
+        kids.sort()
+    ready: list[str] = [nid for nid, deg in in_degree.items() if deg == 0]
+    heapq.heapify(ready)
+    order: list[str] = []
+    while ready:
+        current = heapq.heappop(ready)
+        order.append(current)
+        for child in dependents[current]:
+            in_degree[child] -= 1
+            if in_degree[child] == 0:
+                heapq.heappush(ready, child)
+    return order if len(order) == len(node_ids) else []
+
 def main() -> int:
     repo_root = Path(__file__).resolve().parents[1]
     registry_file = repo_root / "packages/portal-registry/src/index.ts"
@@ -100,7 +141,7 @@ def main() -> int:
     if errs:
         print(json.dumps({"ok": False, "errors": errs}, indent=2))
         return 1
-    print(json.dumps({"ok": True, "nodeCount": len(nodes), "errors": []}))
+    print(json.dumps({"ok": True, "nodeCount": len(nodes), "errors": [], "buildOrder": topological_build_order(nodes)}))
     return 0
 
 

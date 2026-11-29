@@ -1,6 +1,7 @@
 import tempfile
 import sys
 import subprocess
+import json
 import unittest
 from pathlib import Path
 
@@ -903,6 +904,135 @@ class TestPortalGraph(unittest.TestCase):
                 text=True,
             )
             self.assertNotEqual(proc.returncode, 0, msg=f"{proc.stdout} {proc.stderr}")
+
+    def test_pre_commit_hook_rejects_path_escape_and_non_list_depends_on(self) -> None:
+        repo_root = globals().get("ROOT") or Path(__file__).resolve().parents[1]
+        hook_src = repo_root / ".githooks" / "pre-commit"
+        validator_src = repo_root / "scripts" / "validate_portal_graph.py"
+        self.assertTrue(hook_src.is_file())
+        self.assertTrue(validator_src.is_file())
+
+        header = (
+            'export interface PortalNodeDescriptor {\n'
+            '  id: string;\n'
+            '  layer: "app" | "package";\n'
+            '  path: string;\n'
+            '  summary: string;\n'
+            '  dependsOn: string[];\n'
+            '}\n\n'
+        )
+        cases = [
+            (
+                'path_escape',
+                header
+                + 'export const PORTAL_NODES: PortalNodeDescriptor[] = [\n'
+                + '  {\n'
+                + '    id: "@portal/escape-pkg",\n'
+                + '    layer: "package",\n'
+                + '    path: "../../outside-root",\n'
+                + '    summary: "Escapes repo root",\n'
+                + '    dependsOn: [],\n'
+                + '  },\n'
+                + '];\n',
+            ),
+            (
+                'non_list_depends_on',
+                header
+                + 'export const PORTAL_NODES: PortalNodeDescriptor[] = [\n'
+                + '  {\n'
+                + '    id: "@portal/bad-deps",\n'
+                + '    layer: "package",\n'
+                + '    path: "packages/bad-deps",\n'
+                + '    summary: "Non-list dependsOn",\n'
+                + '    dependsOn: "@portal/other",\n'
+                + '  },\n'
+                + '];\n',
+            ),
+        ]
+
+        for label, registry_text in cases:
+            with self.subTest(case=label), tempfile.TemporaryDirectory() as tmpdir:
+                parent_dir = Path(tmpdir)
+                outside_dir = parent_dir / "outside-root"
+                outside_dir.mkdir(parents=True, exist_ok=True)
+                repo_dir = parent_dir / "workspace" / "repo"
+                (repo_dir / ".githooks").mkdir(parents=True, exist_ok=True)
+                (repo_dir / "scripts").mkdir(parents=True, exist_ok=True)
+                (repo_dir / "packages" / "portal-registry" / "src").mkdir(parents=True, exist_ok=True)
+                (repo_dir / "packages" / "bad-deps").mkdir(parents=True, exist_ok=True)
+
+                hook_copy = repo_dir / ".githooks" / "pre-commit"
+                hook_copy.write_text(hook_src.read_text(encoding="utf-8"), encoding="utf-8")
+                hook_copy.chmod(0o755)
+
+                (repo_dir / "scripts" / "validate_portal_graph.py").write_text(
+                    validator_src.read_text(encoding="utf-8"), encoding="utf-8"
+                )
+                (repo_dir / "packages" / "portal-registry" / "src" / "index.ts").write_text(
+                    registry_text, encoding="utf-8"
+                )
+
+                subprocess.run(["git", "init", "-q"], cwd=repo_dir, check=True)
+                proc = subprocess.run(
+                    [str(hook_copy)],
+                    cwd=repo_dir,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertNotEqual(proc.returncode, 0, msg=f"{label}: {proc.stdout} {proc.stderr}")
+
+    def test_topological_build_order_deterministic_and_empty_on_invalid(self) -> None:
+        from validate_portal_graph import topological_build_order
+
+        nodes_a = [
+            {"id": "@portal/portal-web", "layer": "app", "path": "apps/portal-web", "dependsOn": ["@portal/compliance-core", "@portal/resilience-sync"]},
+            {"id": "@portal/compliance-core", "layer": "package", "path": "packages/compliance-core", "dependsOn": ["@portal/shared-types"]},
+            {"id": "@portal/resilience-sync", "layer": "package", "path": "packages/resilience-sync", "dependsOn": ["@portal/shared-types"]},
+            {"id": "@portal/shared-types", "layer": "package", "path": "packages/shared-types", "dependsOn": []},
+        ]
+        nodes_b = list(reversed(nodes_a))
+        order_a = topological_build_order(nodes_a)
+        order_b = topological_build_order(nodes_b)
+        self.assertEqual(order_a, order_b)
+        self.assertEqual(
+            order_a,
+            ["@portal/shared-types", "@portal/compliance-core", "@portal/resilience-sync", "@portal/portal-web"],
+        )
+
+        invalid_nodes = [
+            {"id": "@portal/pkg-a", "layer": "package", "path": "packages/pkg-a", "dependsOn": ["@portal/app-b"]},
+            {"id": "@portal/app-b", "layer": "app", "path": "apps/app-b", "dependsOn": []},
+        ]
+        self.assertEqual(topological_build_order(invalid_nodes), [])
+
+    def test_cli_prints_deterministic_build_order_json(self) -> None:
+        repo_root = globals().get("ROOT") or Path(__file__).resolve().parents[1]
+        script_path = repo_root / "scripts" / "validate_portal_graph.py"
+        self.assertTrue(script_path.is_file())
+
+        proc_a = subprocess.run(
+            ["python3", str(script_path)],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        proc_b = subprocess.run(
+            ["python3", str(script_path)],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        payload_a = json.loads(proc_a.stdout)
+        payload_b = json.loads(proc_b.stdout)
+
+        self.assertTrue(payload_a.get("ok"))
+        self.assertEqual(payload_a.get("errors"), [])
+        self.assertIn("buildOrder", payload_a)
+        self.assertIsInstance(payload_a["buildOrder"], list)
+        self.assertEqual(len(payload_a["buildOrder"]), payload_a.get("nodeCount"))
+        self.assertEqual(payload_a["buildOrder"], payload_b["buildOrder"])
 
 
 if __name__ == "__main__":
