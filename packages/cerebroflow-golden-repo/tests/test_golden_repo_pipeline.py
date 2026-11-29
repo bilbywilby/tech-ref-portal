@@ -1,0 +1,91 @@
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+from pathlib import Path
+import random
+import tempfile
+import unittest
+
+from cerebroflow_golden.audit_and_transport import (
+    CacheEntry,
+    JitteredRetryPolicy,
+    LocalCacheStore,
+    StructuredAuditFormatter,
+    evaluate_repositories_concurrently,
+    verify_sha256_digest,
+)
+from cerebroflow_golden.errors import NetworkError, VerificationError
+
+
+class GoldenRepoPipelineTests(unittest.TestCase):
+    def test_jittered_retry_succeeds_after_transient_failures(self) -> None:
+        policy = JitteredRetryPolicy(max_attempts=3, base_delay_sec=0.1, jitter_min=0.5, jitter_max=1.5)
+        delays: list[float] = []
+        calls = {"count": 0}
+
+        def _op() -> str:
+            calls["count"] += 1
+            if calls["count"] < 3:
+                raise RuntimeError("transient outage")
+            return "ok"
+
+        out = policy.execute(_op, sleeper=delays.append, rng=random.Random(42))
+        self.assertEqual(out, "ok")
+        self.assertEqual(len(delays), 2)
+        for d in delays:
+            self.assertGreater(d, 0.0)
+
+    def test_jittered_retry_raises_network_error_when_exhausted(self) -> None:
+        policy = JitteredRetryPolicy(max_attempts=2, base_delay_sec=0.01)
+        with self.assertRaises(NetworkError):
+            policy.execute(lambda: (_ for _ in ()).throw(TimeoutError("down")), sleeper=lambda _: None)
+
+    def test_local_cache_304_revalidation_and_digest_verification(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            store = LocalCacheStore(Path(tmp) / "cache.json")
+            urls = ["https://fdroid.example.org/repo/index-v1.json"]
+
+            def _fetcher_200(url: str, prior: CacheEntry | None) -> tuple[int, str, str | None, str | None]:
+                self.assertIsNone(prior)
+                return 200, '{"version": 1}', '"etag-1"', "Sun, 29 Nov 2026 09:00:00 GMT"
+
+            first = evaluate_repositories_concurrently(urls, _fetcher_200, store, max_workers=16)
+            expected_digest = hashlib.sha256(b'{"version": 1}').hexdigest()
+            self.assertEqual(first[urls[0]], expected_digest)
+
+            def _fetcher_304(url: str, prior: CacheEntry | None) -> tuple[int, str, str | None, str | None]:
+                self.assertIsNotNone(prior)
+                assert prior is not None
+                self.assertEqual(prior.etag, '"etag-1"')
+                return 304, "", prior.etag, prior.last_modified
+
+            second = evaluate_repositories_concurrently(urls, _fetcher_304, store, max_workers=16)
+            self.assertEqual(second[urls[0]], expected_digest)
+
+    def test_verify_sha256_digest_fails_closed_on_tampered_payload(self) -> None:
+        with self.assertRaises(VerificationError):
+            verify_sha256_digest(b"tampered", "0" * 64)
+
+    def test_structured_audit_formatter_outputs_valid_jsonl(self) -> None:
+        formatter = StructuredAuditFormatter()
+        record = logging.LogRecord(
+            name="cerebroflow.golden",
+            level=logging.INFO,
+            pathname=__file__,
+            lineno=1,
+            msg="repo_verified",
+            args=(),
+            exc_info=None,
+        )
+        record.repo_url = "https://fdroid.example.org/repo"
+        record.status = "verified"
+        parsed = json.loads(formatter.format(record))
+        self.assertEqual(parsed["event"], "repo_verified")
+        self.assertEqual(parsed["repo_url"], "https://fdroid.example.org/repo")
+        self.assertEqual(parsed["status"], "verified")
+
+
+if __name__ == "__main__":
+    unittest.main()
