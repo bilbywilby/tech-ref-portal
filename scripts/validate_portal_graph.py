@@ -23,8 +23,8 @@ def validate_graph(nodes: list[dict], repo_root: Path | None = None) -> list[str
                 errors.append(f"{nid}: missing required field 'path'")
             else:
                 target = repo_root / rel_path
-                if not target.exists():
-                    errors.append(f"{nid}: missing workspace path '{rel_path}'")
+                if not target.is_dir():
+                    errors.append(f"{nid}: missing workspace directory '{rel_path}'")
 
         seen_deps: set[str] = set()
         for dep in node.get("dependsOn", []):

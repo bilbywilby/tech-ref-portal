@@ -849,6 +849,61 @@ class TestPortalGraph(unittest.TestCase):
             )
             self.assertEqual(proc.returncode, 0, msg=f"{proc.stdout} {proc.stderr}")
 
+    def test_pre_commit_hook_rejects_regular_file_at_node_path(self) -> None:
+        repo_root = globals().get("ROOT") or Path(__file__).resolve().parents[1]
+        hook_src = repo_root / ".githooks" / "pre-commit"
+        validator_src = repo_root / "scripts" / "validate_portal_graph.py"
+        self.assertTrue(hook_src.is_file())
+        self.assertTrue(validator_src.is_file())
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            repo_dir = Path(tmpdir)
+            (repo_dir / ".githooks").mkdir(parents=True, exist_ok=True)
+            (repo_dir / "scripts").mkdir(parents=True, exist_ok=True)
+            (repo_dir / "packages" / "portal-registry" / "src").mkdir(parents=True, exist_ok=True)
+
+            regular_file = repo_dir / "packages" / "compliance-core"
+            regular_file.write_text("not a workspace directory\n", encoding="utf-8")
+
+            hook_copy = repo_dir / ".githooks" / "pre-commit"
+            hook_copy.write_text(hook_src.read_text(encoding="utf-8"), encoding="utf-8")
+            hook_copy.chmod(0o755)
+
+            (repo_dir / "scripts" / "validate_portal_graph.py").write_text(
+                validator_src.read_text(encoding="utf-8"), encoding="utf-8"
+            )
+
+            file_path_registry = (
+                'export interface PortalNodeDescriptor {\n'
+                '  id: string;\n'
+                '  layer: "app" | "package";\n'
+                '  path: string;\n'
+                '  summary: string;\n'
+                '  dependsOn: string[];\n'
+                '}\n\n'
+                'export const PORTAL_NODES: PortalNodeDescriptor[] = [\n'
+                '  {\n'
+                '    id: "@portal/compliance-core",\n'
+                '    layer: "package",\n'
+                '    path: "packages/compliance-core",\n'
+                '    summary: "Path points to a regular file",\n'
+                '    dependsOn: [],\n'
+                '  },\n'
+                '];\n'
+            )
+            (repo_dir / "packages" / "portal-registry" / "src" / "index.ts").write_text(
+                file_path_registry, encoding="utf-8"
+            )
+
+            subprocess.run(["git", "init", "-q"], cwd=repo_dir, check=True)
+            proc = subprocess.run(
+                [str(hook_copy)],
+                cwd=repo_dir,
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(proc.returncode, 0, msg=f"{proc.stdout} {proc.stderr}")
+
 
 if __name__ == "__main__":
     unittest.main()
