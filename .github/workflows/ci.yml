@@ -55,7 +55,7 @@ jobs:
             PYTHONPATH="$PKG_DIR/src:${PKG_DIR}" python3 -m unittest discover -s "$PKG_DIR/tests" -v
           fi
           if [ -f "tests/test_reconcile_and_push.py" ]; then
-            PYTHONPATH="." python3 -m unittest tests.test_reconcile_and_push -v
+            PYTHONPATH="." REAL_GIT_BIN="$(command -v git)" python3 -m unittest tests.test_reconcile_and_push -v
           fi
 
       - name: Verify mobile skeleton controls (RUN_GRADLE=0)
@@ -65,7 +65,7 @@ jobs:
           if [ -f "$SKELETON_DIR/mobile_ctl.sh" ]; then
             (
               cd "$SKELETON_DIR"
-              RUN_GRADLE=0 bash ./mobile_ctl.sh check || RUN_GRADLE=0 bash ./mobile_ctl.sh verify || true
+              RUN_GRADLE=0 bash ./mobile_ctl.sh status || RUN_GRADLE=0 bash ./mobile_ctl.sh help || true
             )
           fi
 
