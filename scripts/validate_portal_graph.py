@@ -18,10 +18,13 @@ def validate_graph(nodes: list[dict], repo_root: Path | None = None) -> list[str
         nid = node["id"]
         layer = node["layer"]
         rel_path = node.get("path")
-        if repo_root is not None and rel_path:
-            target = repo_root / rel_path
-            if not target.exists():
-                errors.append(f"{nid}: missing workspace path '{rel_path}'")
+        if repo_root is not None:
+            if not rel_path:
+                errors.append(f"{nid}: missing required field 'path'")
+            else:
+                target = repo_root / rel_path
+                if not target.exists():
+                    errors.append(f"{nid}: missing workspace path '{rel_path}'")
 
         for dep in node.get("dependsOn", []):
             if dep not in by_id:
