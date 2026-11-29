@@ -16,7 +16,12 @@ from cerebroflow_golden.audit_and_transport import (
     evaluate_repositories_concurrently,
     verify_sha256_digest,
 )
-from cerebroflow_golden.errors import NetworkError, VerificationError
+from cerebroflow_golden.errors import NetworkError, SchemaError, VerificationError
+from cerebroflow_golden.verification_and_schema import (
+    extract_der_cert_fingerprints,
+    validate_manifest_schema,
+    verify_certificate_fingerprints,
+)
 
 
 class GoldenRepoPipelineTests(unittest.TestCase):
@@ -85,6 +90,31 @@ class GoldenRepoPipelineTests(unittest.TestCase):
         self.assertEqual(parsed["event"], "repo_verified")
         self.assertEqual(parsed["repo_url"], "https://fdroid.example.org/repo")
         self.assertEqual(parsed["status"], "verified")
+
+    def test_certificate_fingerprint_verification_and_failure(self) -> None:
+        der_bytes = b"\x30\x82\x01\x0a\x02\x82\x01\x01\x00\xab\xcd\xef"
+        fps = extract_der_cert_fingerprints(der_bytes)
+        self.assertEqual(len(fps), 1)
+        matched = verify_certificate_fingerprints(der_bytes, [fps[0]])
+        self.assertEqual(matched, fps[0])
+
+        with self.assertRaises(VerificationError):
+            verify_certificate_fingerprints(der_bytes, ["f" * 64])
+
+    def test_manifest_schema_validation_accepts_valid_and_rejects_invalid(self) -> None:
+        valid_manifest = json.dumps(
+            {
+                "version": 1,
+                "repo_url": "https://fdroid.example.org/repo",
+                "sha256": "a" * 64,
+                "fingerprints": ["b" * 64],
+            }
+        )
+        parsed = validate_manifest_schema(valid_manifest)
+        self.assertEqual(parsed["version"], 1)
+
+        with self.assertRaises(SchemaError):
+            validate_manifest_schema('{"version": 0}')
 
 
 if __name__ == "__main__":
