@@ -19,4 +19,5 @@ android {
 
 dependencies {
     implementation(project(":core:domain"))
+    testImplementation("junit:junit:4.13.2")
 }

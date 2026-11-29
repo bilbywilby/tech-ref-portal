@@ -208,8 +208,16 @@ const GLOSSARY_ENTRIES = [
   },
 ];
 
-function validateGraphModel(nodes) {
-  const errors = [];
+interface GraphNodeLike {
+  id: string;
+  path?: string;
+  layer?: string;
+  existsOnDisk?: boolean;
+  dependsOn?: string[];
+}
+
+function validateGraphModel(nodes: GraphNodeLike[]) {
+  const errors: Array<{ code: string; nodeId: string | null; message: string }> = [];
   const nodeMap = new Map();
   for (const node of nodes) {
     nodeMap.set(node.id, node);
@@ -248,10 +256,10 @@ function validateGraphModel(nodes) {
       }
     }
   }
-  const visitState = new Map();
-  const pathStack = [];
-  const cycleSet = new Set();
-  function dfs(currentId) {
+  const visitState = new Map<string, number>();
+  const pathStack: string[] = [];
+  const cycleSet = new Set<string>();
+  function dfs(currentId: string) {
     const state = visitState.get(currentId) || 0;
     if (state === 1) {
       const idx = pathStack.indexOf(currentId);
@@ -278,19 +286,20 @@ function validateGraphModel(nodes) {
   return { ok: errors.length === 0, errors };
 }
 
-function canonicalizeValue(val) {
+function canonicalizeValue(val: unknown): unknown {
   if (Array.isArray(val)) return val.map(canonicalizeValue);
   if (val !== null && typeof val === "object") {
-    const sorted = {};
-    for (const key of Object.keys(val).sort()) {
-      sorted[key] = canonicalizeValue(val[key]);
+    const sorted: Record<string, unknown> = {};
+    const rec = val as Record<string, unknown>;
+    for (const key of Object.keys(rec).sort()) {
+      sorted[key] = canonicalizeValue(rec[key]);
     }
     return sorted;
   }
   return val;
 }
 
-function computeCanonicalFingerprint(obj) {
+function computeCanonicalFingerprint(obj: unknown): string {
   const canonical = JSON.stringify(canonicalizeValue(obj));
   let h1 = 0x811c9dc5;
   let h2 = 0x811c9dc5;
@@ -304,7 +313,7 @@ function computeCanonicalFingerprint(obj) {
   return `${h1.toString(16).padStart(8, "0")}${h2.toString(16).padStart(8, "0")}`;
 }
 
-function constantTimeTokenMatch(provided, expected) {
+function constantTimeTokenMatch(provided: unknown, expected: unknown): boolean {
   const a = String(provided || "");
   const b = String(expected || "");
   if (a.length !== b.length) return false;
@@ -331,7 +340,7 @@ export function PortalWorkbench() {
   const activeGlossary =
     GLOSSARY_ENTRIES.find((g) => g.key === activeGlossaryKey) || GLOSSARY_ENTRIES[0];
 
-  const selectStage = useCallback((idx) => {
+  const selectStage = useCallback((idx: number) => {
     const bounded = Math.max(0, Math.min(WORKFLOW_STAGES.length - 1, idx));
     const st = WORKFLOW_STAGES[bounded];
     setStageIndex(bounded);
@@ -339,7 +348,7 @@ export function PortalWorkbench() {
     setActiveGlossaryKey(st.glossaryKey);
   }, []);
 
-  const markVerified = useCallback((id) => {
+  const markVerified = useCallback((id: string) => {
     setVerifiedStages((prev) => (prev.includes(id) ? prev : [...prev, id]));
   }, []);
 
