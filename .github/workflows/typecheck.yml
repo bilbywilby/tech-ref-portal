@@ -5,7 +5,7 @@ on:
   pull_request:
 
 jobs:
-  tsc:
+  ./node_modules/.bin/tsc:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -26,5 +26,5 @@ jobs:
             case "$entry" in
               apps/portal-web/*) jsx_flag="--jsx react-jsx" ;;
             esac
-            tsc --noEmit --strict --target ES2022 --module ESNext --moduleResolution bundler $jsx_flag "$entry"
+            ./node_modules/.bin/tsc --noEmit --strict --target ES2022 --module ESNext --moduleResolution bundler $jsx_flag "$entry"
           done
