@@ -175,6 +175,20 @@ class GoldenRepoPipelineTests(unittest.TestCase):
         with self.assertRaises(VerificationError):
             verify_certificate_fingerprints(der_bytes, ["f" * 64])
 
+    def test_manifest_and_der_edge_cases(self) -> None:
+        for invalid_json in (
+            "{bad-json",
+            "[]",
+            json.dumps({"version": 1, "repo_url": "", "sha256": "a" * 64, "fingerprints": ["b" * 64]}),
+            json.dumps({"version": 1, "repo_url": "https://example.org", "sha256": "xyz", "fingerprints": ["b" * 64]}),
+            json.dumps({"version": 1, "repo_url": "https://example.org", "sha256": "a" * 64, "fingerprints": []}),
+        ):
+            with self.assertRaises(SchemaError):
+                validate_manifest_schema(invalid_json)
+
+        with self.assertRaises(VerificationError):
+            extract_der_cert_fingerprints(b"")
+
     def test_manifest_schema_validation_accepts_valid_and_rejects_invalid(self) -> None:
         valid_manifest = json.dumps(
             {
