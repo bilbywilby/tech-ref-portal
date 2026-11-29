@@ -1,3 +1,4 @@
+import ast
 import json
 import re
 import sys
@@ -80,8 +81,19 @@ def parse_registry_nodes(ts_text: str) -> list[dict]:
         if not id_m or not layer_m:
             continue
         path_m = re.search(r'\bpath:\s*"([^"]+)"', block)
-        deps_m = re.search(r'\bdependsOn:\s*\[([^\]]*)\]', block, flags=re.DOTALL)
-        deps = re.findall(r'"([^"]+)"', deps_m.group(1)) if deps_m else []
+        deps_m = re.search(r'\bdependsOn\s*:\s*(\[[^\]]*\]|[^,\n}]+)', block, flags=re.DOTALL)
+        if deps_m:
+            raw_expr = deps_m.group(1).strip()
+            if raw_expr.startswith('[') and raw_expr.endswith(']'):
+                deps = re.findall(r'"([^"]+)"|\'([^\']+)\'', raw_expr)
+                deps = [a or b for a, b in deps if (a or b).strip()]
+            else:
+                try:
+                    deps = ast.literal_eval(raw_expr)
+                except Exception:
+                    deps = raw_expr
+        else:
+            deps = []
         parsed.append({
             "id": id_m.group(1),
             "layer": layer_m.group(1),
