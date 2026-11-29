@@ -1,26 +1,32 @@
 package security.skeleton.arch;
 
+import com.tngtech.archunit.base.DescribedPredicate;
+import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.lang.ArchRule;
-import java.util.regex.Pattern;
 import org.junit.Test;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 public class ArchitectureTest {
 
-    private static final Pattern GENERATED_ANDROID_CLASS =
-            Pattern.compile(".*/(R|R\\$.*|BuildConfig)\\.class$");
-
-    private static final ImportOption IGNORE_GENERATED_ANDROID =
-            location -> !location.matches(GENERATED_ANDROID_CLASS);
+    private static final DescribedPredicate<JavaClass> NON_GENERATED_CLASSES =
+            new DescribedPredicate<JavaClass>("non-generated Android classes") {
+                @Override
+                public boolean test(JavaClass input) {
+                    String name = input.getSimpleName();
+                    return !"R".equals(name)
+                            && !name.startsWith("R$")
+                            && !"BuildConfig".equals(name);
+                }
+            };
 
     private static final JavaClasses IMPORTED_CLASSES = new ClassFileImporter()
             .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
-            .withImportOption(IGNORE_GENERATED_ANDROID)
-            .importPackages("security.skeleton");
+            .importPackages("security.skeleton")
+            .that(NON_GENERATED_CLASSES);
 
     @Test
     public void domainMustNotDependOnAndroidOrDataOrSecurity() {
