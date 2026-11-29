@@ -450,5 +450,80 @@ class GoldenRepoPipelineTests(unittest.TestCase):
                     ]
                 )
 
+    def test_digest_case_and_304_metadata_update_and_plugin_render_error(self) -> None:
+        payload = b"golden-payload"
+        digest_hex = hashlib.sha256(payload).hexdigest()
+        self.assertEqual(verify_sha256_digest(payload, digest_hex.upper()), digest_hex)
+        with self.assertRaises(VerificationError):
+            verify_sha256_digest(payload, "g" * 64)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            cache_file = tmp_path / "cache.json"
+            store = LocalCacheStore(cache_file)
+            store.save_all({})
+            self.assertEqual(store.load_all(), {})
+            self.assertEqual(stat.S_IMODE(cache_file.stat().st_mode), 0o600)
+
+            url = "https://fdroid.example.org/repo/index-v1.json"
+            first = evaluate_repositories_concurrently(
+                [url],
+                lambda _u, _p: (200, '{"v":1}', '"etag-initial"', "Sun, 29 Nov 2026 09:00:00 GMT"),
+                store,
+            )
+            self.assertEqual(len(first[url]), 64)
+
+            evaluate_repositories_concurrently(
+                [url],
+                lambda _u, _p: (304, "", '"etag-rotated"', "Sun, 29 Nov 2026 09:30:00 GMT"),
+                store,
+            )
+            updated = store.load_all()[url]
+            self.assertEqual(updated.etag, '"etag-rotated"')
+            self.assertEqual(updated.last_modified, "Sun, 29 Nov 2026 09:30:00 GMT")
+
+            plugin_dir = tmp_path / "failing_render_plugins"
+            plugin_dir.mkdir()
+            (plugin_dir / "boom_renderer.py").write_text(
+                "from cerebroflow_golden.plugins import BasePlugin\n"
+                "class Plugin(BasePlugin):\n"
+                "    name = 'boom_renderer'\n"
+                "    def render(self, report):\n"
+                "        raise RuntimeError('render boom')\n",
+                encoding="utf-8",
+            )
+            der_bytes = b"\x30\x82\x01\x0a\x02\x82\x01\x01\x00\xaa\xbb\xcc"
+            fp = extract_der_cert_fingerprints(der_bytes)[0]
+            manifest_file = tmp_path / "manifest.json"
+            manifest_file.write_text(
+                json.dumps(
+                    {
+                        "version": 1,
+                        "repo_url": "https://fdroid.example.org/repo",
+                        "sha256": "a" * 64,
+                        "fingerprints": [fp],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            out_dir = tmp_path / "nested" / "out"
+            err_buf = io.StringIO()
+            with patch("sys.stderr", err_buf):
+                rc = run_cli(
+                    [
+                        "--manifest",
+                        str(manifest_file),
+                        "--der-hex",
+                        der_bytes.hex(),
+                        "--plugins-dir",
+                        str(plugin_dir),
+                        "--emit-report",
+                        "--output-dir",
+                        str(out_dir),
+                    ]
+                )
+            self.assertEqual(rc, 1)
+            self.assertTrue(err_buf.getvalue().startswith("Error: "))
+
 if __name__ == "__main__":
     unittest.main()
