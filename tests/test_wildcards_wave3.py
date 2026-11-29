@@ -1,7 +1,7 @@
 import os, sys, tempfile, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core" / "lib" / "ultra"))
-from wildcards.filelock import file_lock, LockBusy
+from wildcards.filelock import file_lock, FileLockError
 from wildcards.checkpoint import Checkpointer, CheckpointError, fingerprint
 
 class TestFileLock(unittest.TestCase):
@@ -9,7 +9,7 @@ class TestFileLock(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             lp = os.path.join(d, "job.lock")
             with file_lock(lp, "a", timeout=1):
-                with self.assertRaises(LockBusy):
+                with self.assertRaises(FileLockError):
                     with file_lock(lp, "b", timeout=0.1):
                         pass
             with file_lock(lp, "b", timeout=1):   # freed after holder exits
