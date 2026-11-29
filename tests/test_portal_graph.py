@@ -651,6 +651,54 @@ class TestPortalGraph(unittest.TestCase):
             )
             self.assertNotEqual(proc.returncode, 0)
 
+    def test_pre_commit_hook_rejects_empty_or_missing_portal_nodes(self) -> None:
+        repo_root = globals().get("ROOT") or Path(__file__).resolve().parents[1]
+        hook_src = repo_root / ".githooks" / "pre-commit"
+        validator_src = repo_root / "scripts" / "validate_portal_graph.py"
+        self.assertTrue(hook_src.is_file())
+        self.assertTrue(validator_src.is_file())
+
+        header = (
+            'export interface PortalNodeDescriptor {\n'
+            '  id: string;\n'
+            '  layer: "app" | "package";\n'
+            '  path: string;\n'
+            '  summary: string;\n'
+            '  dependsOn: string[];\n'
+            '}\n\n'
+        )
+        variants = [
+            ('empty_portal_nodes', header + 'export const PORTAL_NODES: PortalNodeDescriptor[] = [];\n'),
+            ('missing_portal_nodes', header + 'export const PORTAL_REGISTRY_VERSION = 1;\n'),
+        ]
+
+        for label, registry_text in variants:
+            with self.subTest(case=label), tempfile.TemporaryDirectory() as tmpdir:
+                repo_dir = Path(tmpdir)
+                (repo_dir / ".githooks").mkdir(parents=True, exist_ok=True)
+                (repo_dir / "scripts").mkdir(parents=True, exist_ok=True)
+                (repo_dir / "packages" / "portal-registry" / "src").mkdir(parents=True, exist_ok=True)
+
+                hook_copy = repo_dir / ".githooks" / "pre-commit"
+                hook_copy.write_text(hook_src.read_text(encoding="utf-8"), encoding="utf-8")
+                hook_copy.chmod(0o755)
+
+                (repo_dir / "scripts" / "validate_portal_graph.py").write_text(
+                    validator_src.read_text(encoding="utf-8"), encoding="utf-8"
+                )
+                (repo_dir / "packages" / "portal-registry" / "src" / "index.ts").write_text(
+                    registry_text, encoding="utf-8"
+                )
+
+                subprocess.run(["git", "init", "-q"], cwd=repo_dir, check=True)
+                proc = subprocess.run(
+                    [str(hook_copy)],
+                    cwd=repo_dir,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertNotEqual(proc.returncode, 0, msg=f"{label}: {proc.stdout} {proc.stderr}")
+
 
 if __name__ == "__main__":
     unittest.main()
