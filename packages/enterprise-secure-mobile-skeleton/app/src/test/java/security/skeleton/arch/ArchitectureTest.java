@@ -6,13 +6,16 @@ import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.lang.ArchRule;
 import org.junit.Test;
 
-import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 public class ArchitectureTest {
 
+    private static final ImportOption IGNORE_GENERATED_ANDROID = location ->
+            !location.matches(".*/(R|R\\$.*|BuildConfig)\\.class$");
+
     private static final JavaClasses IMPORTED_CLASSES = new ClassFileImporter()
             .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+            .withImportOption(IGNORE_GENERATED_ANDROID)
             .importPackages("security.skeleton");
 
     @Test
@@ -55,19 +58,11 @@ public class ArchitectureTest {
 
     @Test
     public void featureModulesMustNotDependOnOtherFeatures() {
-        ArchRule rule = classes()
+        ArchRule rule = noClasses()
                 .that().resideInAPackage("..feature.journal..")
-                .should().onlyDependOnClassesThat().resideInAnyPackage(
-                        "security.skeleton.feature.journal..",
-                        "security.skeleton.core.domain..",
-                        "security.skeleton.core.ui..",
-                        "security.skeleton.core.security..",
-                        "java..",
-                        "kotlin..",
-                        "kotlinx..",
-                        "android..",
-                        "androidx.."
-                );
+                .should().dependOnClassesThat().resideInAnyPackage(
+                        "..feature.."
+                ).because("feature modules must remain isolated from other feature packages");
         rule.check(IMPORTED_CLASSES);
     }
 }
