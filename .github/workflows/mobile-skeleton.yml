@@ -41,7 +41,7 @@ jobs:
       - name: Set up Android SDK API 35
         uses: android-actions/setup-android@v4
         with:
-          api-level: 35
+          packages: "platform-tools platforms;android-35"
 
       - name: Run manifest, ArchUnit, and module unit tests
         run: |
