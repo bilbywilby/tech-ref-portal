@@ -28,6 +28,17 @@ public class ArchitectureTest {
             .importPackages("security.skeleton")
             .that(NON_GENERATED_CLASSES);
 
+    private static void checkRule(ArchRule rule) {
+        try {
+            rule.check(IMPORTED_CLASSES);
+        } catch (AssertionError err) {
+            System.err.println("=== ARCHUNIT VIOLATION ===");
+            System.err.println(err.getMessage());
+            System.err.println("=== END ARCHUNIT VIOLATION ===");
+            throw err;
+        }
+    }
+
     @Test
     public void domainMustNotDependOnAndroidOrDataOrSecurity() {
         ArchRule rule = noClasses()
@@ -40,7 +51,7 @@ public class ArchitectureTest {
                         "..ui..",
                         "..feature.."
                 );
-        rule.check(IMPORTED_CLASSES);
+        checkRule(rule);
     }
 
     @Test
@@ -52,7 +63,7 @@ public class ArchitectureTest {
                         "..ui..",
                         "..feature.."
                 );
-        rule.check(IMPORTED_CLASSES);
+        checkRule(rule);
     }
 
     @Test
@@ -63,7 +74,7 @@ public class ArchitectureTest {
                         "..data..",
                         "..security.."
                 );
-        rule.check(IMPORTED_CLASSES);
+        checkRule(rule);
     }
 
     @Test
@@ -73,6 +84,6 @@ public class ArchitectureTest {
                 .should().dependOnClassesThat().resideInAnyPackage(
                         "..feature.."
                 ).because("feature modules must remain isolated from other feature packages");
-        rule.check(IMPORTED_CLASSES);
+        checkRule(rule);
     }
 }
