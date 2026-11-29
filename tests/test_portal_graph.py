@@ -1034,6 +1034,99 @@ class TestPortalGraph(unittest.TestCase):
         self.assertEqual(len(payload_a["buildOrder"]), payload_a.get("nodeCount"))
         self.assertEqual(payload_a["buildOrder"], payload_b["buildOrder"])
 
+    def test_reverse_deps_and_cycle_path_reporting(self) -> None:
+        from validate_portal_graph import compute_reverse_deps, detect_cycle_path
+
+        dag = {
+            "@portal/core": set(),
+            "@portal/sync": {"@portal/core"},
+            "@portal/web": {"@portal/core", "@portal/sync"},
+        }
+        rev = compute_reverse_deps(dag)
+        self.assertEqual(rev["@portal/core"], {"@portal/sync", "@portal/web"})
+        self.assertEqual(rev["@portal/sync"], {"@portal/web"})
+        self.assertEqual(rev["@portal/web"], set())
+        self.assertIsNone(detect_cycle_path(dag))
+
+        cyclic = {
+            "a": {"b"},
+            "b": {"c"},
+            "c": {"a"},
+        }
+        cycle = detect_cycle_path(cyclic)
+        self.assertIsNotNone(cycle)
+        self.assertEqual(cycle[0], cycle[-1])
+
+    def test_cli_json_includes_dependents_and_cycle_when_present(self) -> None:
+        from validate_portal_graph import compute_reverse_deps, detect_cycle_path
+
+        rev = compute_reverse_deps({
+            "@portal/core": set(),
+            "@portal/web": {"@portal/core"},
+        })
+        self.assertEqual(sorted(rev["@portal/core"]), ["@portal/web"])
+        self.assertEqual(sorted(rev["@portal/web"]), [])
+
+        cycle = detect_cycle_path({
+            "a": {"b"},
+            "b": {"c"},
+            "c": {"a"},
+        })
+        self.assertIsNotNone(cycle)
+        self.assertEqual(cycle[0], cycle[-1])
+
+    def test_cli_json_dependents_and_cycle_via_subprocess(self) -> None:
+        repo_root = globals().get("ROOT") or Path(__file__).resolve().parents[1]
+        script_path = repo_root / "scripts" / "validate_portal_graph.py"
+        self.assertTrue(script_path.is_file())
+
+        valid_proc = subprocess.run(
+            ["python3", str(script_path)],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        valid_payload = json.loads(valid_proc.stdout)
+        self.assertTrue(valid_payload.get("ok"))
+        self.assertIn("dependents", valid_payload)
+        self.assertIsInstance(valid_payload["dependents"], dict)
+        self.assertNotIn("cycle", valid_payload)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_root = Path(tmpdir)
+            reg_dir = tmp_root / "packages" / "portal-registry" / "src"
+            for rel in ("packages/pkg-a", "packages/pkg-b", "packages/pkg-c"):
+                (tmp_root / rel).mkdir(parents=True, exist_ok=True)
+            reg_dir.mkdir(parents=True, exist_ok=True)
+            (reg_dir / "index.ts").write_text(
+                "export const PORTAL_NODES = [\n"
+                "  { id: \"@portal/pkg-a\", layer: \"package\", path: \"packages/pkg-a\", dependsOn: [\"@portal/pkg-b\"] },\n"
+                "  { id: \"@portal/pkg-b\", layer: \"package\", path: \"packages/pkg-b\", dependsOn: [\"@portal/pkg-c\"] },\n"
+                "  { id: \"@portal/pkg-c\", layer: \"package\", path: \"packages/pkg-c\", dependsOn: [\"@portal/pkg-a\"] },\n"
+                "];\n",
+                encoding="utf-8",
+            )
+            # Copy or link scripts/validate_portal_graph.py into temp workspace if relative path is used
+            tmp_script = tmp_root / "scripts" / "validate_portal_graph.py"
+            tmp_script.parent.mkdir(parents=True, exist_ok=True)
+            tmp_script.write_text(script_path.read_text(encoding="utf-8"), encoding="utf-8")
+
+            cyclic_proc = subprocess.run(
+                ["python3", str(tmp_script)],
+                cwd=tmp_root,
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(cyclic_proc.returncode, 0)
+            combined_out = cyclic_proc.stdout.strip() or cyclic_proc.stderr.strip()
+            json_lines = [line for line in combined_out.splitlines() if line.lstrip().startswith("{")]
+            self.assertTrue(json_lines, msg=f"Expected JSON output, got stdout={cyclic_proc.stdout!r} stderr={cyclic_proc.stderr!r}")
+            cyclic_payload = json.loads(json_lines[-1])
+            self.assertFalse(cyclic_payload.get("ok", True))
+            self.assertIn("cycle", cyclic_payload)
+            self.assertTrue(cyclic_payload["cycle"])
+
 
 if __name__ == "__main__":
     unittest.main()
