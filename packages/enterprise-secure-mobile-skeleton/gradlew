@@ -1,0 +1,64 @@
+#!/usr/bin/env sh
+set -eu
+
+APP_HOME="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)"
+PROPS_FILE="$APP_HOME/gradle/wrapper/gradle-wrapper.properties"
+DIST_DIR_BASE="${GRADLE_USER_HOME:-$HOME/.gradle}/wrapper/dists"
+
+if command -v gradle >/dev/null 2>&1; then
+  exec gradle -p "$APP_HOME" "$@"
+fi
+
+if [ ! -f "$PROPS_FILE" ]; then
+  printf 'Error: missing %s\n' "$PROPS_FILE" >&2
+  exit 1
+fi
+
+DIST_URL="$(sed -n 's/^distributionUrl=//p' "$PROPS_FILE" | tr -d '\\' | head -n 1)"
+if [ -z "$DIST_URL" ]; then
+  printf 'Error: distributionUrl not found in %s\n' "$PROPS_FILE" >&2
+  exit 1
+fi
+
+DIST_ZIP_NAME="$(basename "$DIST_URL")"
+DIST_BASENAME="${DIST_ZIP_NAME%.zip}"
+TARGET_HOME="$DIST_DIR_BASE/$DIST_BASENAME/wrapper-dist"
+GRADLE_BIN="$TARGET_HOME/bin/gradle"
+
+if [ ! -x "$GRADLE_BIN" ]; then
+  if ! command -v curl >/dev/null 2>&1 && ! command -v wget >/dev/null 2>&1; then
+    printf 'Error: gradle not in PATH and neither curl nor wget is available\n' >&2
+    exit 1
+  fi
+  if ! command -v unzip >/dev/null 2>&1; then
+    printf 'Error: gradle not in PATH and unzip is not available\n' >&2
+    exit 1
+  fi
+
+  TMP_WORK="$(mktemp -d "${TMPDIR:-/tmp}/gradlew.XXXXXX")"
+  trap 'rm -rf "$TMP_WORK"' EXIT HUP INT TERM
+  TMP_ZIP="$TMP_WORK/$DIST_ZIP_NAME"
+
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsSL "$DIST_URL" -o "$TMP_ZIP"
+  else
+    wget -q -O "$TMP_ZIP" "$DIST_URL"
+  fi
+
+  mkdir -p "$TMP_WORK/extract"
+  unzip -q "$TMP_ZIP" -d "$TMP_WORK/extract"
+  UNPACKED_ROOT="$(find "$TMP_WORK/extract" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+  if [ -z "$UNPACKED_ROOT" ] || [ ! -x "$UNPACKED_ROOT/bin/gradle" ]; then
+    printf 'Error: unpacked Gradle distribution missing bin/gradle\n' >&2
+    exit 1
+  fi
+
+  mkdir -p "$(dirname "$TARGET_HOME")"
+  rm -rf "$TARGET_HOME"
+  mv "$UNPACKED_ROOT" "$TARGET_HOME"
+  chmod 0755 "$GRADLE_BIN"
+  rm -rf "$TMP_WORK"
+  trap - EXIT HUP INT TERM
+fi
+
+exec "$GRADLE_BIN" -p "$APP_HOME" "$@"
