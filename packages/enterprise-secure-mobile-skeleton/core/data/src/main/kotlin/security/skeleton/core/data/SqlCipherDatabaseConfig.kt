@@ -1,36 +1,28 @@
 package security.skeleton.core.data
 
-import security.skeleton.core.security.AndroidKeystoreManager
-import security.skeleton.core.security.KeystoreProvider
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 data class SqlCipherDatabaseConfig(
-    val databaseName: String = "enterprise_journal.db",
-    val cipherPageSizeBytes: Int = 4096,
-    val kdfIterations: Int = 256000
+    val dbName: String = "enterprise_journal.db",
+    val cipherPageSize: Int = 4096,
+    val requireWalMode: Boolean = true
 ) {
+    private val lock = ReentrantLock()
+
     init {
-        require(databaseName.isNotBlank()) { "Database name must not be blank" }
-        require(cipherPageSizeBytes in listOf(512, 1024, 2048, 4096, 8192, 16384, 32768, 65536)) {
-            "Unsupported SQLCipher page size: $cipherPageSizeBytes"
+        require(dbName.isNotBlank()) { "dbName must not be blank" }
+        require(cipherPageSize >= 1024 && cipherPageSize <= 65536 && cipherPageSize % 512 == 0) {
+            "cipherPageSize must be a 512-aligned value between 1024 and 65536"
         }
-        require(kdfIterations >= 64000) { "KDF iterations too low for enterprise security" }
-    }
-}
-
-class SqlCipherSessionGuard(
-    private val keystoreProvider: KeystoreProvider,
-    private val keystoreManager: AndroidKeystoreManager = AndroidKeystoreManager(keystoreProvider),
-    private val config: SqlCipherDatabaseConfig = SqlCipherDatabaseConfig()
-) {
-    fun openSessionKey(keyAlias: String = "journal_sqlcipher_key"): ByteArray {
-        check(keystoreProvider.verifyIntegrity()) { "Security integrity check failed before opening database" }
-        keystoreManager.ensureWrappingKey(keyAlias)
-        return keystoreManager.generateEphemeralPassphrase(32)
     }
 
-    fun closeSessionKey(keyMaterial: ByteArray) {
-        keystoreManager.zeroize(keyMaterial)
+    fun validateSession(keyAlias: String): String = lock.withLock {
+        val normalizedAlias = keyAlias.trim()
+        check(normalizedAlias.isNotEmpty()) { "SQLCipher session blocked: keyAlias must not be blank" }
+        check(!normalizedAlias.any { it.isWhitespace() }) {
+            "SQLCipher session blocked: keyAlias must not contain whitespace"
+        }
+        normalizedAlias
     }
-
-    fun databaseName(): String = config.databaseName
 }
