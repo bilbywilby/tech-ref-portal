@@ -42,14 +42,14 @@ public class ArchitectureTest {
     @Test
     public void domainMustNotDependOnAndroidOrDataOrSecurity() {
         ArchRule rule = noClasses()
-                .that().resideInAPackage("..domain..")
+                .that().resideInAPackage("security.skeleton.core.domain..")
                 .should().dependOnClassesThat().resideInAnyPackage(
                         "android..",
                         "androidx..",
-                        "..data..",
-                        "..security..",
-                        "..ui..",
-                        "..feature.."
+                        "security.skeleton.core.data..",
+                        "security.skeleton.core.security..",
+                        "security.skeleton.core.ui..",
+                        "security.skeleton.feature.."
                 );
         checkRule(rule);
     }
@@ -57,11 +57,11 @@ public class ArchitectureTest {
     @Test
     public void securityMustNotDependOnDataOrUiOrFeature() {
         ArchRule rule = noClasses()
-                .that().resideInAPackage("..security..")
+                .that().resideInAPackage("security.skeleton.core.security..")
                 .should().dependOnClassesThat().resideInAnyPackage(
-                        "..data..",
-                        "..ui..",
-                        "..feature.."
+                        "security.skeleton.core.data..",
+                        "security.skeleton.core.ui..",
+                        "security.skeleton.feature.."
                 );
         checkRule(rule);
     }
@@ -69,10 +69,10 @@ public class ArchitectureTest {
     @Test
     public void uiMustNotDependOnDataOrSecurityInternals() {
         ArchRule rule = noClasses()
-                .that().resideInAPackage("..ui..")
+                .that().resideInAPackage("security.skeleton.core.ui..")
                 .should().dependOnClassesThat().resideInAnyPackage(
-                        "..data..",
-                        "..security.."
+                        "security.skeleton.core.data..",
+                        "security.skeleton.core.security.."
                 );
         checkRule(rule);
     }
@@ -80,9 +80,9 @@ public class ArchitectureTest {
     @Test
     public void featureModulesMustNotDependOnOtherFeatures() {
         ArchRule rule = noClasses()
-                .that().resideInAPackage("..feature.journal..")
+                .that().resideInAPackage("security.skeleton.feature.journal..")
                 .should().dependOnClassesThat().resideInAnyPackage(
-                        "..feature.."
+                        "security.skeleton.feature.."
                 ).because("feature modules must remain isolated from other feature packages");
         checkRule(rule);
     }
