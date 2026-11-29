@@ -1,0 +1,27 @@
+name: Type Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  tsc:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm install -g typescript@5
+      - run: |
+          set -euo pipefail
+          for entry in \
+            "packages/compliance-core/src/index.ts" \
+            "packages/resilience-sync/src/index.ts" \
+            "packages/portal-registry/src/index.ts" \
+            "apps/portal-web/src/index.ts"
+          do
+            echo "Typechecking $entry..."
+            tsc --noEmit --strict --target ES2022 --module ESNext --moduleResolution bundler "$entry"
+          done
