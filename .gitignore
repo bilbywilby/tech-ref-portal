@@ -29,3 +29,5 @@ Active_Projects/YouTubeDownloading/DOnt Let the Sun Go Down/Elton John & Billy J
 **/*.bundle
 Active_Projects/YouTubeDownloading/
 ProjectBuilder/gradle/wrapper/gradle-wrapper.jar
+# Android manifests are source, not build output
+!packages/enterprise-secure-mobile-skeleton/**/src/main/AndroidManifest.xml
