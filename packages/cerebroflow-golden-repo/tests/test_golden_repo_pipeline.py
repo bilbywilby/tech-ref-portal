@@ -525,5 +525,45 @@ class GoldenRepoPipelineTests(unittest.TestCase):
             self.assertEqual(rc, 1)
             self.assertTrue(err_buf.getvalue().startswith("Error: "))
 
+    def test_schema_bool_version_der_malformed_and_audit_defaults(self) -> None:
+        with self.assertRaises(SchemaError):
+            validate_manifest_schema(
+                json.dumps(
+                    {
+                        "version": True,
+                        "repo_url": "https://fdroid.example.org/repo",
+                        "sha256": "a" * 64,
+                        "fingerprints": ["b" * 64],
+                    }
+                )
+            )
+        with self.assertRaises(SchemaError):
+            validate_manifest_schema(
+                json.dumps(
+                    {
+                        "version": 1,
+                        "repo_url": "https://fdroid.example.org/repo",
+                        "sha256": "a" * 64,
+                        "fingerprints": [123],
+                    }
+                )
+            )
+
+        raw_fps = extract_der_cert_fingerprints(b"\xff\x00\x01")
+        self.assertGreaterEqual(len(raw_fps), 1)
+
+        formatter = StructuredAuditFormatter()
+        plain_record = logging.LogRecord(
+            name="cerebroflow.golden",
+            level=logging.WARNING,
+            pathname=__file__,
+            lineno=10,
+            msg="cache_revalidated",
+            args=(),
+            exc_info=None,
+        )
+        parsed = json.loads(formatter.format(plain_record))
+        self.assertEqual(parsed["event"], "cache_revalidated")
+
 if __name__ == "__main__":
     unittest.main()
