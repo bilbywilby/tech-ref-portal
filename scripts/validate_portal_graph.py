@@ -26,7 +26,12 @@ def validate_graph(nodes: list[dict], repo_root: Path | None = None) -> list[str
                 if not target.exists():
                     errors.append(f"{nid}: missing workspace path '{rel_path}'")
 
+        seen_deps: set[str] = set()
         for dep in node.get("dependsOn", []):
+            if dep in seen_deps:
+                errors.append(f"{nid}: duplicate dependency '{dep}'")
+                continue
+            seen_deps.add(dep)
             if dep not in by_id:
                 errors.append(f"{nid}: missing dependency node '{dep}'")
                 continue
