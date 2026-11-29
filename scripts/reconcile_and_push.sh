@@ -1,64 +1,89 @@
 #!/usr/bin/env bash
-​==============================================================================
-​🏰 XLean Fortress Reconcile & Push Script
-​Purpose: Unpack archives, audit secrets, quarantine junk, stage clean files,
-​and safely commit/push to github.com/bilbywilby/Goldenfoss.git
-​==============================================================================
-​set -euo pipefail
-​TARGET_REPO="https://github.com/bilbywilby/Goldenfoss.git"
-STAGE_DIR="$HOME/goldenfoss-staging"
-LOG_DIR="HOME/.audit_logs"
-TS=(date +"%Y%m%d_%H%M%S")
-​echo "🚀 [1/5] Initializing Termux Environment Audit & Unpacking..."
-​1. Unpack archived bundles if present
-​for archive in pixel-terminal-master..tgz animated-umbrella.tar.gz vid2gif-repo.tar.gz test-backup.tar.gz; do
-if [ -f "$archive" ]; then
-echo "📦 Unpacking archive..."
-mkdir -p "{archive%.}"
-tar -xzf "archive" -C "{archive%.*}" 2>/dev/null || true
-fi
+# ==============================================================================
+# XLean Fortress Reconcile & Push Script
+# Purpose: Unpack archives, audit secrets, quarantine junk, stage clean files,
+# and safely commit/push to github.com/bilbywilby/Goldenfoss.git
+# ==============================================================================
+set -euo pipefail
+umask 077
+
+TARGET_REPO="${TARGET_REPO:-https://github.com/bilbywilby/Goldenfoss.git}"
+STAGE_DIR="${STAGE_DIR:-$HOME/goldenfoss-staging}"
+LOG_DIR="${LOG_DIR:-$HOME/.audit_logs}"
+TS="$(date +%Y%m%d_%H%M%S)"
+
+printf '[1/5] Initializing Termux Environment Audit & Unpacking...\n'
+for archive in \
+  "$HOME/pixel-terminal-master.tgz" \
+  "$HOME/animated-umbrella.tar.gz" \
+  "$HOME/vid2gif-repo.tar.gz" \
+  "$HOME/test-backup.tar.gz"
+do
+  if [ -f "$archive" ]; then
+    case "$archive" in
+      *.tar.gz) extract_dir="${archive%.tar.gz}" ;;
+      *.tgz) extract_dir="${archive%.tgz}" ;;
+      *) extract_dir="${archive%.*}" ;;
+    esac
+    printf 'Unpacking %s into %s...\n' "$archive" "$extract_dir"
+    mkdir -p -m 0700 "$extract_dir"
+    tar -xzf "$archive" -C "$extract_dir"
+  fi
 done
-​2. Execute Python audit & quarantine tool
-​echo "🔍 [2/5] Running zero-leak audit engine..."
-mkdir -p "$LOG_DIR"
+
+printf '[2/5] Running zero-leak audit engine...\n'
+mkdir -p -m 0700 "$LOG_DIR"
 if [ -f "$HOME/bin/home_audit.py" ]; then
-python3 "$HOME/bin/home_audit.py" --quarantine-junk --stage --stage-dir "$STAGE_DIR"
-elif [ -f "home_audit.py" ]; then
-python3 home_audit.py --quarantine-junk --stage --stage-dir "$STAGE_DIR"
+  python3 "$HOME/bin/home_audit.py" --quarantine-junk --stage --stage-dir "$STAGE_DIR"
+elif [ -f "$HOME/tech-ref-portal/home_audit.py" ]; then
+  python3 "$HOME/tech-ref-portal/home_audit.py" --quarantine-junk --stage --stage-dir "$STAGE_DIR"
 else
-echo "⚠️  home_audit.py not found in path. Creating minimal staging directory..."
-mkdir -p "$STAGE_DIR"
+  printf 'Note: home_audit.py not found; creating staging directory %s\n' "$STAGE_DIR" >&2
+  mkdir -p -m 0700 "$STAGE_DIR"
 fi
-​3. Verify Staging Security & Git Initialization
-​echo "🔒 [3/5] Verifying Goldenfoss Target Repository..."
+
+printf '[3/5] Verifying Goldenfoss Target Repository...\n'
+mkdir -p -m 0700 "$STAGE_DIR"
 cd "$STAGE_DIR"
-​if [ ! -d ".git" ]; then
-git init -b main
-git remote add origin "$TARGET_REPO" || git remote set-url origin "$TARGET_REPO"
+if [ ! -d ".git" ]; then
+  git init -b main
 fi
-​4. Enforce Strict Security Exclusions
-​cat <<'EOF' > .gitignore
+if git remote get-url origin >/dev/null 2>&1; then
+  git remote set-url origin "$TARGET_REPO"
+else
+  git remote add origin "$TARGET_REPO"
+fi
+
+printf '[4/5] Enforcing Strict Security Exclusions...\n'
+cat << 'GITIGNORE' > .gitignore
 .env
 .env.*
 *.log
 *.tgz
 *.tar.gz
-*.xml
 github_deploy/
 .git-credentials
 .pypirc
 .npmrc
-pycache/
+__pycache__/
+*.py[cod]
 node_modules/
-EOF
-​5. Commit and Push Gateway
-​echo "📤 [4/5] Preparing safe commit payload..."
+GITIGNORE
+chmod 0600 .gitignore
+
+printf '[5/5] Preparing safe commit payload...\n'
 git add -A
-​if git diff --cached --quiet; then
-echo "ℹ️ No new uncommitted changes found in staging."
+if git diff --cached --quiet; then
+  printf 'Note: no new uncommitted changes found in staging.\n'
 else
-git commit -m "feat(fortress): reconcile home workspace into Goldenfoss repository [$TS]"
-echo "🚀 [5/5] Pushing to $TARGET_REPO..."
-git push -u origin main
+  BRANCH="$(git symbolic-ref --short HEAD 2>/dev/null || true)"
+  if [ -z "$BRANCH" ]; then
+    printf 'Error: HEAD is detached in %s; check out a branch before pushing\n' "$STAGE_DIR" >&2
+    exit 1
+  fi
+  git commit -m "feat(fortress): reconcile home workspace into Goldenfoss repository [$TS]"
+  printf 'Pushing to %s (%s)...\n' "$TARGET_REPO" "$BRANCH"
+  git push -u origin "$BRANCH"
 fi
-​echo "✅ Reconciliation and Push Complete!"
+
+printf 'Reconciliation and Push Complete.\n'
