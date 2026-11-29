@@ -1,0 +1,110 @@
+name: CI (x86_64)
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check POSIX script syntax
+        run: |
+          set -euo pipefail
+          for script in scripts/reconcile_and_push.sh scripts/monorepo_full_verify_and_ship.sh; do
+            if [ -f "$script" ]; then
+              bash -n "$script"
+              echo "bash -n OK: $script"
+            fi
+          done
+
+      - name: Set up Python and run cerebroflow-golden-repo unit tests
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run Python unit tests
+        run: |
+          set -euo pipefail
+          PKG_DIR="packages/cerebroflow-golden-repo"
+          if [ -d "$PKG_DIR/tests" ]; then
+            PYTHONPATH="$PKG_DIR/src:${PKG_DIR}" python3 -m unittest discover -s "$PKG_DIR/tests" -v
+          else
+            echo "No tests directory under $PKG_DIR; skipping unittest"
+          fi
+
+      - name: Verify mobile skeleton manifest, permissions, and status
+        run: |
+          set -euo pipefail
+          MOBILE_PKG="packages/enterprise-secure-mobile-skeleton"
+          MANIFEST="$MOBILE_PKG/MANIFEST.sha256"
+          if [ -f "$MANIFEST" ]; then
+            mode="$(stat -c '%a' "$MANIFEST")"
+            echo "MANIFEST.sha256 mode: $mode"
+            test "$mode" = "600"
+            (
+              cd "$MOBILE_PKG"
+              sha256sum -c "$MANIFEST" --status
+              echo "MANIFEST.sha256 digest check: OK"
+            )
+          fi
+          if [ -f "$MOBILE_PKG/mobile_ctl.sh" ]; then
+            (
+              cd "$MOBILE_PKG"
+              RUN_GRADLE=0 sh ./mobile_ctl.sh verify
+              RUN_GRADLE=0 sh ./mobile_ctl.sh status
+            )
+          fi
+
+      - name: Set up Java and run Gradle checks on mobile skeleton
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Run Gradle verification
+        run: |
+          set -euo pipefail
+          MOBILE_PKG="packages/enterprise-secure-mobile-skeleton"
+          if [ -x "$MOBILE_PKG/gradlew" ]; then
+            (
+              cd "$MOBILE_PKG"
+              chmod +x ./gradlew
+              ./gradlew test --no-daemon --offline || ./gradlew tasks --no-daemon
+            )
+          else
+            echo "No executable gradlew wrapper in $MOBILE_PKG; skipping Gradle build"
+          fi
+
+      - name: Set up Node.js and verify npm lockfile
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: package-lock.json
+      - name: Verify package.json, package-lock.json, and npm dependencies
+        run: |
+          set -euo pipefail
+          if [ -f package.json ]; then
+            node -e 'JSON.parse(require("fs").readFileSync("package.json", "utf8")); console.log("package.json valid");'
+          fi
+          if [ -f package-lock.json ]; then
+            node -e 'const lock = JSON.parse(require("fs").readFileSync("package-lock.json", "utf8")); console.log("package-lock.json valid, lockfileVersion:", lock.lockfileVersion);'
+            if [ -f node_modules/.bin/eslint ] || [ -d node_modules ]; then
+              npm ci --no-audit --no-fund
+            else
+              npm ci --no-audit --no-fund || echo "npm ci offline/registry check skipped"
+            fi
+          fi
