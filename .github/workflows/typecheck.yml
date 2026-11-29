@@ -1,5 +1,4 @@
 name: Type Check
-
 on:
   push:
     branches: [main]
@@ -23,5 +22,9 @@ jobs:
             "apps/portal-web/src/index.ts"
           do
             echo "Typechecking $entry..."
-            tsc --noEmit --strict --target ES2022 --module ESNext --moduleResolution bundler "$entry"
+            jsx_flag=""
+            case "$entry" in
+              apps/portal-web/*) jsx_flag="--jsx react-jsx" ;;
+            esac
+            tsc --noEmit --strict --target ES2022 --module ESNext --moduleResolution bundler $jsx_flag "$entry"
           done
