@@ -78,3 +78,5 @@ class CheckpointManager:
             raise
         except Exception as e:
             raise CheckpointError(f"Failed to load checkpoint {name}: {e}") from e
+
+Checkpointer = CheckpointManager
