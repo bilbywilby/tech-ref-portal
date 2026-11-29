@@ -1,8 +1,8 @@
 package security.skeleton.core.domain
 
 interface JournalRepository {
-    suspend fun listEntries(): List<JournalEntry>
-    suspend fun getEntry(id: String): JournalEntry?
-    suspend fun upsertEntry(entry: JournalEntry)
-    suspend fun deleteEntry(id: String)
+    fun upsert(entry: JournalEntry): JournalEntry
+    fun findById(id: String): JournalEntry?
+    fun listAll(): List<JournalEntry>
+    fun deleteById(id: String): Boolean
 }
