@@ -214,6 +214,48 @@ class GoldenRepoPipelineTests(unittest.TestCase):
                 self.assertEqual(rc, 1)
                 self.assertTrue(err_buf.getvalue().startswith("Error: "))
 
+    def test_cli_der_file_and_emit_report_end_to_end(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            der_bytes = b"\x30\x82\x01\x0a\x02\x82\x01\x01\x00\x44\x55\x66"
+            der_path = tmp_path / "repo_cert.der"
+            der_path.write_bytes(der_bytes)
+            fp = extract_der_cert_fingerprints(der_bytes)[0]
+
+            manifest_file = tmp_path / "manifest.json"
+            manifest_file.write_text(
+                json.dumps(
+                    {
+                        "version": 1,
+                        "repo_url": "https://fdroid.example.org/repo",
+                        "sha256": "c" * 64,
+                        "fingerprints": [fp],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            out_dir = tmp_path / "emitted"
+            out_buf = io.StringIO()
+            with patch("sys.stdout", out_buf):
+                rc = run_cli(
+                    [
+                        "--manifest",
+                        str(manifest_file),
+                        "--der-file",
+                        str(der_path),
+                        "--emit-report",
+                        "--output-dir",
+                        str(out_dir),
+                    ]
+                )
+            self.assertEqual(rc, 0)
+            payload = json.loads(out_buf.getvalue())
+            self.assertEqual(payload["matched_fingerprint"], fp)
+            self.assertIn("emitted_artifacts", payload)
+            emitted_file = out_dir / "manifest_audit.txt"
+            self.assertTrue(emitted_file.is_file())
+            self.assertEqual(stat.S_IMODE(emitted_file.stat().st_mode), 0o600)
+
 
 if __name__ == "__main__":
     unittest.main()
