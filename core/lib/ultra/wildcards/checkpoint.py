@@ -80,3 +80,9 @@ class CheckpointManager:
             raise CheckpointError(f"Failed to load checkpoint {name}: {e}") from e
 
 Checkpointer = CheckpointManager
+
+def fingerprint(inputs) -> str:
+    import hashlib
+    import json
+    payload = json.dumps(inputs, sort_keys=True, default=str, separators=(',', ':')).encode('utf-8')
+    return hashlib.sha256(payload).hexdigest()
