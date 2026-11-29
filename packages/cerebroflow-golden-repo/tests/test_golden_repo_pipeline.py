@@ -104,6 +104,29 @@ class GoldenRepoPipelineTests(unittest.TestCase):
             self.assertEqual(reloaded.etag, '"etag-keep"')
             self.assertEqual(reloaded.last_modified, "Mon, 30 Nov 2026")
 
+    def test_evaluate_repositories_304_without_prior_entry_and_worker_error(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            store = LocalCacheStore(Path(tmp) / "cache.json")
+            out = evaluate_repositories_concurrently(
+                ["https://fdroid.example.org/cold"],
+                lambda _u, prior: (304, '{"cold":true}', '"cold-etag"', None) if prior is None else (304, "", None, None),
+                store,
+            )
+            self.assertEqual(out["https://fdroid.example.org/cold"], hashlib.sha256(b'{"cold":true}').hexdigest())
+
+            def _failing_fetcher(url: str, _prior: CacheEntry | None) -> tuple[int, str, str | None, str | None]:
+                if url.endswith("/bad"):
+                    raise RuntimeError("upstream reset")
+                return 200, '{"ok":1}', None, None
+
+            with self.assertRaises(RuntimeError):
+                evaluate_repositories_concurrently(
+                    ["https://fdroid.example.org/good", "https://fdroid.example.org/bad"],
+                    _failing_fetcher,
+                    store,
+                    max_workers=2,
+                )
+
     def test_verify_sha256_digest_fails_closed_on_tampered_payload(self) -> None:
         with self.assertRaises(VerificationError):
             verify_sha256_digest(b"tampered", "0" * 64)
