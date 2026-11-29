@@ -19,3 +19,4 @@ export function buildPortalCatalogView(): PortalCatalogView {
     sampleClockRelation,
   };
 }
+export { PortalWorkbench } from "./workbench";

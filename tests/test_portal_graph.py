@@ -40,3 +40,10 @@ class TestPortalGraph(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+def test_workbench_module_and_export(self) -> None:
+        workbench_file = ROOT / "apps" / "portal-web" / "src" / "workbench.tsx"
+        index_file = ROOT / "apps" / "portal-web" / "src" / "index.ts"
+        self.assertTrue(workbench_file.is_file())
+        self.assertIn("export function PortalWorkbench", workbench_file.read_text(encoding="utf-8"))
+        self.assertTrue(index_file.is_file())
+        self.assertIn('export { PortalWorkbench } from "./workbench";', index_file.read_text(encoding="utf-8"))
