@@ -74,6 +74,17 @@ class GoldenRepoPipelineTests(unittest.TestCase):
             second = evaluate_repositories_concurrently(urls, _fetcher_304, store, max_workers=16)
             self.assertEqual(second[urls[0]], expected_digest)
 
+    def test_local_cache_atomic_write_and_permissions(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cache_file = Path(tmp) / "nested" / "cache.json"
+            store = LocalCacheStore(cache_file)
+            store.save_all({"https://fdroid.example.org/repo": CacheEntry('"e1"', None, "a" * 64)})
+            self.assertTrue(cache_file.is_file())
+            self.assertEqual(stat.S_IMODE(cache_file.parent.stat().st_mode), 0o700)
+            self.assertEqual(stat.S_IMODE(cache_file.stat().st_mode), 0o600)
+            leftovers = [p for p in cache_file.parent.iterdir() if p.name.startswith(".cache_")]
+            self.assertEqual(leftovers, [])
+
     def test_verify_sha256_digest_fails_closed_on_tampered_payload(self) -> None:
         with self.assertRaises(VerificationError):
             verify_sha256_digest(b"tampered", "0" * 64)
