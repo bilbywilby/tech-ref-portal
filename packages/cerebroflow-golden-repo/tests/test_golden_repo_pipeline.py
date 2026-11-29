@@ -85,6 +85,25 @@ class GoldenRepoPipelineTests(unittest.TestCase):
             leftovers = [p for p in cache_file.parent.iterdir() if p.name.startswith(".cache_")]
             self.assertEqual(leftovers, [])
 
+    def test_local_cache_corrupt_json_and_304_header_fallback(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cache_file = Path(tmp) / "cache.json"
+            cache_file.write_text("[not-a-dict]", encoding="utf-8")
+            store = LocalCacheStore(cache_file)
+            self.assertEqual(store.load_all(), {})
+
+            digest = "b" * 64
+            store.save_all({"https://fdroid.example.org/repo": CacheEntry('"etag-keep"', "Mon, 30 Nov 2026", digest)})
+            out = evaluate_repositories_concurrently(
+                ["https://fdroid.example.org/repo"],
+                lambda _u, _p: (304, "", None, None),
+                store,
+            )
+            self.assertEqual(out["https://fdroid.example.org/repo"], digest)
+            reloaded = store.load_all()["https://fdroid.example.org/repo"]
+            self.assertEqual(reloaded.etag, '"etag-keep"')
+            self.assertEqual(reloaded.last_modified, "Mon, 30 Nov 2026")
+
     def test_verify_sha256_digest_fails_closed_on_tampered_payload(self) -> None:
         with self.assertRaises(VerificationError):
             verify_sha256_digest(b"tampered", "0" * 64)

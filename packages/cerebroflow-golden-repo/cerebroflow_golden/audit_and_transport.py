@@ -99,6 +99,8 @@ class LocalCacheStore:
         fd = self._acquire_lock(shared=True)
         try:
             raw = json.loads(self.cache_path.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, OSError, UnicodeDecodeError):
+            return {}
         finally:
             self._release_lock(fd)
         entries: dict[str, CacheEntry] = {}
