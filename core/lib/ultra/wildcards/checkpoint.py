@@ -1,88 +1,103 @@
-"""Checkpoint manager with atomic writes, checksum verification, and corruption detection."""
+"""Atomic checkpoint storage with SHA-256 integrity and input fingerprinting."""
+
 import hashlib
 import json
 import os
-import tempfile
 from pathlib import Path
-from typing import Any, Dict, Union
+import tempfile
+from typing import Any, Optional, Tuple, Union
 
 
 class CheckpointError(Exception):
-    """Raised when checkpoint loading fails due to corruption, missing file, or checksum mismatch."""
-    pass
+    """Raised when a checkpoint is corrupted, invalid, or mismatched."""
 
 
-class CheckpointManager:
-    def __init__(self, storage_dir: Union[str, Path]):
-        self.storage_dir = Path(storage_dir)
-        self.storage_dir.mkdir(parents=True, exist_ok=True)
+def fingerprint(inputs: Any) -> str:
+    """Return a deterministic SHA-256 hex digest for JSON-serializable inputs."""
+    canonical = json.dumps(inputs, sort_keys=True, separators=(",", ":"), default=str).encode("utf-8")
+    return hashlib.sha256(canonical).hexdigest()
 
-    def _get_path(self, name: str) -> Path:
-        return self.storage_dir / f"{name}.json"
 
-    def save(self, name: str, data: Dict[str, Any]) -> Path:
-        """Atomically save checkpoint data with a SHA-256 checksum."""
-        path = self._get_path(name)
+class Checkpointer:
+    """Stores and verifies atomic JSON checkpoints per job name."""
+
+    def __init__(self, directory: Union[str, Path]) -> None:
+        self.directory = Path(directory)
+        self.directory.mkdir(parents=True, exist_ok=True)
+
+    def _path_for(self, name: str) -> Path:
+        return self.directory / f"{name}.ckpt.json"
+
+    def save(
+        self,
+        name: str,
+        state: dict[str, Any],
+        fp: str,
+        step: Optional[int] = None,
+    ) -> Path:
+        target = self._path_for(name)
+        state_bytes = json.dumps(state, sort_keys=True, separators=(",", ":"), default=str).encode("utf-8")
         payload = {
-            "data": data,
-            "version": 1,
+            "name": name,
+            "step": step,
+            "fingerprint": fp,
+            "state": state,
+            "sha256": hashlib.sha256(state_bytes).hexdigest(),
         }
-        serialized = json.dumps(payload, sort_keys=True, separators=(",", ":"))
-        checksum = hashlib.sha256(serialized.encode("utf-8")).hexdigest()
-        
-        envelope = {
-            "payload": payload,
-            "checksum": checksum,
-        }
-        envelope_serialized = json.dumps(envelope, sort_keys=True, separators=(",", ":"))
+        serialized = json.dumps(payload, indent=2).encode("utf-8")
 
-        fd, temp_path = tempfile.mkstemp(dir=str(self.storage_dir), prefix=".tmp_ckpt_")
+        fd, tmp_name = tempfile.mkstemp(dir=str(self.directory), prefix=f".{name}.", suffix=".tmp")
         try:
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                f.write(envelope_serialized)
-            os.replace(temp_path, path)
-            os.chmod(path, 0o600)
-        except Exception as e:
-            if os.path.exists(temp_path):
-                os.unlink(temp_path)
-            raise CheckpointError(f"Failed to save checkpoint {name}: {e}") from e
-        return path
-
-    def load(self, name: str) -> Dict[str, Any]:
-        """Load checkpoint data, validating the SHA-256 checksum."""
-        path = self._get_path(name)
-        if not path.exists():
-            raise CheckpointError(f"Checkpoint {name} not found at {path}")
-        
-        try:
-            with open(path, "r", encoding="utf-8") as f:
-                content = f.read()
-            envelope = json.loads(content)
-            
-            if "payload" not in envelope or "checksum" not in envelope:
-                raise CheckpointError("Invalid checkpoint envelope format")
-            
-            payload = envelope["payload"]
-            expected_checksum = envelope["checksum"]
-            
-            serialized = json.dumps(payload, sort_keys=True, separators=(",", ":"))
-            actual_checksum = hashlib.sha256(serialized.encode("utf-8")).hexdigest()
-            
-            if actual_checksum != expected_checksum:
-                raise CheckpointError("Checkpoint checksum verification failed (data corrupted)")
-            
-            return payload["data"]
-        except (json.JSONDecodeError, KeyError, TypeError) as e:
-            raise CheckpointError(f"Corrupted checkpoint file {name}: {e}") from e
-        except CheckpointError:
+            os.fchmod(fd, 0o600)
+            os.write(fd, serialized)
+            os.fsync(fd)
+            os.close(fd)
+            os.replace(tmp_name, target)
+        except Exception:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+            if os.path.exists(tmp_name):
+                try:
+                    os.unlink(tmp_name)
+                except OSError:
+                    pass
             raise
-        except Exception as e:
-            raise CheckpointError(f"Failed to load checkpoint {name}: {e}") from e
+        return target
 
-Checkpointer = CheckpointManager
+    def load(self, name: str, fp: Optional[str] = None) -> Optional[Tuple[Optional[int], dict[str, Any]]]:
+        target = self._path_for(name)
+        if not target.exists():
+            return None
 
-def fingerprint(inputs) -> str:
-    import hashlib
-    import json
-    payload = json.dumps(inputs, sort_keys=True, default=str, separators=(',', ':')).encode('utf-8')
-    return hashlib.sha256(payload).hexdigest()
+        try:
+            doc = json.loads(target.read_text(encoding="utf-8"))
+        except Exception as exc:
+            raise CheckpointError(f"Corrupted checkpoint JSON for '{name}': {exc}") from exc
+
+        if not isinstance(doc, dict) or "state" not in doc or "sha256" not in doc:
+            raise CheckpointError(f"Malformed checkpoint structure for '{name}'")
+
+        state = doc["state"]
+        expected_hash = doc.get("sha256")
+        if not isinstance(state, dict) or not isinstance(expected_hash, str):
+            raise CheckpointError(f"Invalid checkpoint fields for '{name}'")
+
+        state_bytes = json.dumps(state, sort_keys=True, separators=(",", ":"), default=str).encode("utf-8")
+        actual_hash = hashlib.sha256(state_bytes).hexdigest()
+        if actual_hash != expected_hash:
+            raise CheckpointError(f"Checksum mismatch in checkpoint '{name}'")
+
+        if fp is not None and doc.get("fingerprint") != fp:
+            raise CheckpointError(f"Input fingerprint mismatch for checkpoint '{name}'")
+
+        return doc.get("step"), state
+
+    def invalidate(self, name: str) -> None:
+        target = self._path_for(name)
+        if target.exists():
+            target.unlink()
+
+
+CheckpointManager = Checkpointer

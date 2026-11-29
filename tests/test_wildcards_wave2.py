@@ -19,6 +19,7 @@ class TestIdempotency(unittest.TestCase):
         self.led = IdempotencyLedger(os.path.join(self.d.name, "idem.db"))
 
     def tearDown(self):
+        self.led.close()
         self.d.cleanup()
 
     def test_claim_complete_and_duplicate_rejected(self):
@@ -37,14 +38,17 @@ class TestIdempotency(unittest.TestCase):
         clock = {"t": 1000.0}
         led = IdempotencyLedger(os.path.join(self.d.name, "idem2.db"),
                                 clock=lambda: clock["t"])
-        tok = led.begin("job-3", ttl=60.0)
-        clock["t"] += 120.0                      # holder crashed long ago
-        tok2 = led.begin("job-3", ttl=60.0)
-        self.assertGreater(tok2, tok)            # fencing token advanced
-        with self.assertRaises(InFlight):        # stale token cannot complete
-            led.complete("job-3", tok, b"zombie-write")
-        led.complete("job-3", tok2, b"fresh-write")
-        self.assertEqual(led.get("job-3")["result"], b"fresh-write")
+        try:
+            tok = led.begin("job-3", ttl=60.0)
+            clock["t"] += 120.0                      # holder crashed long ago
+            tok2 = led.begin("job-3", ttl=60.0)
+            self.assertGreater(tok2, tok)            # fencing token advanced
+            with self.assertRaises(InFlight):        # stale token cannot complete
+                led.complete("job-3", tok, b"zombie-write")
+            led.complete("job-3", tok2, b"fresh-write")
+            self.assertEqual(led.get("job-3")["result"], b"fresh-write")
+        finally:
+            led.close()
 
 
 class TestLease(unittest.TestCase):
@@ -53,6 +57,7 @@ class TestLease(unittest.TestCase):
         self.mgr = LeaseManager(os.path.join(self.d.name, "lease.db"))
 
     def tearDown(self):
+        self.mgr.close()
         self.d.cleanup()
 
     def test_acquire_release_cycle(self):
@@ -67,12 +72,15 @@ class TestLease(unittest.TestCase):
         clock = {"t": 500.0}
         mgr = LeaseManager(os.path.join(self.d.name, "lease2.db"),
                            clock=lambda: clock["t"])
-        a = mgr.acquire("leader", "a", ttl=30.0)
-        clock["t"] += 31.0
-        b = mgr.acquire("leader", "b", ttl=30.0)
-        self.assertGreater(b.token, a.token)
-        with self.assertRaises(LostLease):       # dead ex-leader cannot renew
-            mgr.renew(a, ttl=30.0)
+        try:
+            a = mgr.acquire("leader", "a", ttl=30.0)
+            clock["t"] += 31.0
+            b = mgr.acquire("leader", "b", ttl=30.0)
+            self.assertGreater(b.token, a.token)
+            with self.assertRaises(LostLease):       # dead ex-leader cannot renew
+                mgr.renew(a, ttl=30.0)
+        finally:
+            mgr.close()
 
     def test_non_owner_release_rejected(self):
         a = self.mgr.acquire("lock", "owner", ttl=60)
@@ -103,7 +111,7 @@ class TestCircuit(unittest.TestCase):
     def test_probe_failure_reopens(self):
         clock = {"t": 0.0}
         br = CircuitBreaker(failure_threshold=1, cooldown=5.0, clock=lambda: clock["t"])
-        with self.assertRaises(ValueError):
+        with self.assertRaises(ZeroDivisionError):
             br.call(lambda: 1 / 0)
         self.assertEqual(br.state, OPEN)
         clock["t"] += 6.0
@@ -121,19 +129,21 @@ class TestAuditChain(unittest.TestCase):
         self.d.cleanup()
 
     def test_append_and_verify_clean(self):
+        last_entry = None
         for i in range(5):
-            self.chain.append("dag.run", {"n": i})
+            last_entry = self.chain.append("dag.run", {"n": i})
         ok, bad, why = self.chain.verify()
         self.assertTrue(ok, why)
-        self.assertEqual(self.chain.head(), GENESIS or True and self.chain.head())
+        self.assertNotEqual(self.chain.head(), GENESIS)
+        self.assertEqual(self.chain.head(), last_entry["entry_hash"])
 
     def test_detects_edit(self):
         self.chain.append("a")
         self.chain.append("b")
-        path = self.chain.path
-        lines = open(path).read().splitlines()
+        path = Path(self.chain.path)
+        lines = path.read_text(encoding="utf-8").splitlines()
         tampered = lines[1].replace('"event":"b"', '"event":"EDITED"')
-        open(path, "w").write("\n".join([lines[0], tampered]) + "\n")
+        path.write_text("\n".join([lines[0], tampered]) + "\n", encoding="utf-8")
         ok, bad, why = self.chain.verify()
         self.assertFalse(ok)
         self.assertIn("broken", why)
@@ -142,14 +152,15 @@ class TestAuditChain(unittest.TestCase):
         self.chain.append("a")
         self.chain.append("b")
         self.chain.append("c")
-        lines = open(self.chain.path).read().splitlines()
-        open(self.chain.path, "w").write("\n".join(
-            [lines[0], lines[2]]) + "\n")        # middle entry removed
+        path = Path(self.chain.path)
+        lines = path.read_text(encoding="utf-8").splitlines()
+        path.write_text("\n".join([lines[0], lines[2]]) + "\n", encoding="utf-8")
         ok, _, why = self.chain.verify()
         self.assertFalse(ok)
 
     def test_empty_chain_head_is_genesis(self):
         self.assertEqual(self.chain.head(), GENESIS)
+
 
 if __name__ == "__main__":
     unittest.main()

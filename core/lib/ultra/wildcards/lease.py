@@ -1,10 +1,6 @@
-"""Single-worker leases with expiry and monotonic fencing tokens.
+"""Single-worker leases with expiry and monotonic fencing tokens."""
 
-acquire() bumps a global counter under BEGIN IMMEDIATE, so every new owner
-gets a strictly higher token than every previous owner — stale holders
-carrying old tokens can be rejected by any shared resource they touch
-(the epoch/fencing discipline from the Durable Objects design, localized).
-"""
+import contextlib
 import sqlite3
 import time
 
@@ -36,7 +32,11 @@ class LeaseManager:
             owner TEXT NOT NULL,
             token INTEGER NOT NULL,
             expires_at REAL NOT NULL)""")
+        self.db.execute("""CREATE TABLE IF NOT EXISTS lease_epochs (
+            name TEXT PRIMARY KEY,
+            last_token INTEGER NOT NULL)""")
 
+    @contextlib.contextmanager
     def _tx(self):
         self.db.execute("BEGIN IMMEDIATE")
         try:
@@ -51,37 +51,59 @@ class LeaseManager:
         now = self.clock()
         expires = now + ttl
         with self._tx() as db:
-            row = db.execute("SELECT owner, token, expires_at FROM leases "
-                             "WHERE name=?", (name,)).fetchone()
+            row = db.execute(
+                "SELECT owner, token, expires_at FROM leases WHERE name=?",
+                (name,),
+            ).fetchone()
             if row and row[2] > now:
                 raise LeaseBusy(f"lease {name} held by {row[0]} until {row[2]}")
-            token = (row[1] if row else 0) + 1
-            db.execute("INSERT INTO leases (name, owner, token, expires_at) "
-                       "VALUES (?, ?, ?, ?) ON CONFLICT(name) DO UPDATE SET "
-                       "owner=excluded.owner, token=excluded.token, "
-                       "expires_at=excluded.expires_at",
-                       (name, owner, token, expires))
+            epoch_row = db.execute(
+                "SELECT last_token FROM lease_epochs WHERE name=?",
+                (name,),
+            ).fetchone()
+            prior_max = max(row[1] if row else 0, epoch_row[0] if epoch_row else 0)
+            token = prior_max + 1
+            db.execute(
+                "INSERT INTO lease_epochs (name, last_token) VALUES (?, ?) "
+                "ON CONFLICT(name) DO UPDATE SET last_token=excluded.last_token",
+                (name, token),
+            )
+            db.execute(
+                "INSERT INTO leases (name, owner, token, expires_at) VALUES (?, ?, ?, ?) "
+                "ON CONFLICT(name) DO UPDATE SET "
+                "owner=excluded.owner, token=excluded.token, expires_at=excluded.expires_at",
+                (name, owner, token, expires),
+            )
         return Lease(name, owner, token, expires)
 
     def renew(self, lease: Lease, ttl: float = 60.0) -> Lease:
         now = self.clock()
         with self._tx() as db:
-            row = db.execute("SELECT owner, token, expires_at FROM leases "
-                             "WHERE name=?", (lease.name,)).fetchone()
+            row = db.execute(
+                "SELECT owner, token, expires_at FROM leases WHERE name=?",
+                (lease.name,),
+            ).fetchone()
             if not row or row[0] != lease.owner or row[1] != lease.token:
                 raise LostLease(f"lease {lease.name} lost by {lease.owner}")
             if row[2] <= now:
                 raise LostLease(f"lease {lease.name} expired before renew")
             lease.expires_at = now + ttl
-            db.execute("UPDATE leases SET expires_at=? WHERE name=?",
-                       (lease.expires_at, lease.name))
+            db.execute(
+                "UPDATE leases SET expires_at=? WHERE name=?",
+                (lease.expires_at, lease.name),
+            )
         return lease
 
     def release(self, lease: Lease) -> None:
         with self._tx() as db:
-            row = db.execute("SELECT owner, token FROM leases "
-                             "WHERE name=?", (lease.name,)).fetchone()
+            row = db.execute(
+                "SELECT owner, token FROM leases WHERE name=?",
+                (lease.name,),
+            ).fetchone()
             if row and row[0] == lease.owner and row[1] == lease.token:
                 db.execute("DELETE FROM leases WHERE name=?", (lease.name,))
             else:
                 raise LostLease(f"lease {lease.name} not owned by {lease.owner}")
+
+    def close(self) -> None:
+        self.db.close()

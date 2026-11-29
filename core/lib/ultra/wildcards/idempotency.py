@@ -1,12 +1,6 @@
-"""SQLite-backed idempotency ledger: retry jobs without duplicating work.
+"""SQLite-backed idempotency ledger: retry jobs without duplicating work."""
 
-Guarantees: a completed key returns its recorded result exactly once;
-a claimed key cannot be double-executed while its holder lives.
-Limits: an external side effect performed inside `begin()/complete()` is
-still at-least-once across a crash between the two — pair the key with
-side-effect-native idempotency for exactly-once semantics.
-States: running (with holder token + TTL) -> completed | failed.
-"""
+import contextlib
 import sqlite3
 import time
 import uuid
@@ -19,7 +13,11 @@ class AlreadyDone(Exception):
 
     def __init__(self, key: str, result):
         super().__init__(f"already completed: {key}")
-        self.key, self.result = key, result
+        self.key = key
+        if isinstance(result, dict) and "result" in result:
+            self.result = result["result"]
+        else:
+            self.result = result
 
 
 class InFlight(Exception):
@@ -40,12 +38,14 @@ class IdempotencyLedger:
             token INTEGER NOT NULL DEFAULT 0,
             touched_at REAL NOT NULL)""")
 
+    @contextlib.contextmanager
     def _tx(self):
         self.db.execute("BEGIN IMMEDIATE")
         try:
             yield self.db
         except BaseException:
-            self.db.execute("ROLLBACK")
+            if self.db.in_transaction:
+                self.db.execute("ROLLBACK")
             raise
         self.db.execute("COMMIT")
 
@@ -56,21 +56,26 @@ class IdempotencyLedger:
         holder = uuid.uuid4().hex
         now = self.clock()
         with self._tx() as db:
-            row = db.execute("SELECT state, holder, token, touched_at FROM idem "
-                             "WHERE key=?", (key,)).fetchone()
+            row = db.execute(
+                "SELECT state, holder, token, touched_at, result FROM idem WHERE key=?",
+                (key,),
+            ).fetchone()
             if row:
-                state, _, token, touched = row
+                state, _, token, touched, result = row
                 if state == COMPLETED:
-                    raise AlreadyDone(key, self.get(key))
+                    raise AlreadyDone(key, result)
                 if state == RUNNING and (now - touched) <= ttl:
                     raise InFlight(f"key {key} held elsewhere")
-                # stale claim or failed -> take over with a new fencing token
                 new_token = token + 1
-                db.execute("UPDATE idem SET state=?, holder=?, token=?, touched_at=? "
-                           "WHERE key=?", (RUNNING, holder, new_token, now, key))
+                db.execute(
+                    "UPDATE idem SET state=?, holder=?, token=?, touched_at=? WHERE key=?",
+                    (RUNNING, holder, new_token, now, key),
+                )
                 return new_token
-            db.execute("INSERT INTO idem (key, state, holder, token, touched_at) "
-                       "VALUES (?, ?, ?, 1, ?)", (key, RUNNING, holder, now))
+            db.execute(
+                "INSERT INTO idem (key, state, holder, token, touched_at) VALUES (?, ?, ?, 1, ?)",
+                (key, RUNNING, holder, now),
+            )
             return 1
 
     def complete(self, key: str, token: int, result: bytes) -> None:
@@ -79,19 +84,26 @@ class IdempotencyLedger:
             row = db.execute("SELECT state, token FROM idem WHERE key=?", (key,)).fetchone()
             if not row or row[0] != RUNNING or row[1] != token:
                 raise InFlight(f"fence rejected for {key}: not the current holder")
-            db.execute("UPDATE idem SET state=?, result=?, touched_at=? WHERE key=?",
-                       (COMPLETED, result, self.clock(), key))
+            db.execute(
+                "UPDATE idem SET state=?, result=?, touched_at=? WHERE key=?",
+                (COMPLETED, result, self.clock(), key),
+            )
 
     def fail(self, key: str, token: int) -> None:
         with self._tx() as db:
             row = db.execute("SELECT state, token FROM idem WHERE key=?", (key,)).fetchone()
             if not row or row[0] != RUNNING or row[1] != token:
                 raise InFlight(f"fence rejected for {key}: not the current holder")
-            db.execute("UPDATE idem SET state=?, touched_at=? WHERE key=?",
-                       (FAILED, self.clock(), key))
+            db.execute(
+                "UPDATE idem SET state=?, touched_at=? WHERE key=?",
+                (FAILED, self.clock(), key),
+            )
 
     def get(self, key: str):
-        row = db.execute("SELECT state, result FROM idem WHERE key=?", (key,)).fetchone()
+        row = self.db.execute("SELECT state, result FROM idem WHERE key=?", (key,)).fetchone()
         if row is None:
             return None
         return {"state": row[0], "result": row[1]}
+
+    def close(self) -> None:
+        self.db.close()

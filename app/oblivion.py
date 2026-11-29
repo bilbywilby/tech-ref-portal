@@ -76,7 +76,9 @@ class OblivionEngine:
             self._append_event(eid, "episode_opened", {"service": canonical})
             self.db.execute("COMMIT")
         except BaseException:
-            self.db.execute("ROLLBACK"); raise
+            if self.db.in_transaction:
+                self.db.execute("ROLLBACK")
+            raise
         result = {"episode_id": eid, "service": canonical, "status": "opened", "version": 1}
         if req_key:
             self.db.execute("INSERT INTO idempotency VALUES(?,?,?)",
@@ -109,7 +111,9 @@ class OblivionEngine:
                                {"status": status, "version": expect_version + 1})
             self.db.execute("COMMIT")
         except BaseException:
-            self.db.execute("ROLLBACK"); raise
+            if self.db.in_transaction:
+                self.db.execute("ROLLBACK")
+            raise
         result = {"episode_id": episode_id, "status": status,
                   "version": expect_version + 1}
         if req_key:
