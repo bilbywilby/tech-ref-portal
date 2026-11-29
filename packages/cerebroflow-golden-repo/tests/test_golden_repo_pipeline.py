@@ -47,6 +47,25 @@ class GoldenRepoPipelineTests(unittest.TestCase):
         for d in delays:
             self.assertGreater(d, 0.0)
 
+    def test_jittered_retry_jitter_bounds(self) -> None:
+        policy = JitteredRetryPolicy(max_attempts=4, base_delay_sec=0.25, jitter_min=0.5, jitter_max=1.5)
+        delays: list[float] = []
+        calls = {"count": 0}
+
+        def _flaky() -> str:
+            calls["count"] += 1
+            if calls["count"] < 4:
+                raise TimeoutError("temporary timeout")
+            return "recovered"
+
+        result = policy.execute(_flaky, sleeper=delays.append, rng=random.Random(123))
+        self.assertEqual(result, "recovered")
+        self.assertEqual(len(delays), 3)
+        for idx, d in enumerate(delays):
+            exp_factor = 2 ** idx
+            self.assertGreaterEqual(d, 0.25 * exp_factor * 0.5)
+            self.assertLessEqual(d, 0.25 * exp_factor * 1.5)
+
     def test_jittered_retry_raises_network_error_when_exhausted(self) -> None:
         policy = JitteredRetryPolicy(max_attempts=2, base_delay_sec=0.01)
         with self.assertRaises(NetworkError):
@@ -290,6 +309,7 @@ class GoldenRepoPipelineTests(unittest.TestCase):
                 ["--manifest", str(manifest_file), "--output-dir", str(out_dir)],
                 ["--manifest", str(manifest_file), "--der-hex", "not-hex"],
                 ["--manifest", str(manifest_file), "--der-hex", "3082010a0282010100"],
+                ["--manifest", str(manifest_file), "--der-hex", "3082010a0282010100998877"],
             ):
                 err_buf = io.StringIO()
                 with patch("sys.stderr", err_buf):
