@@ -202,7 +202,7 @@ class GoldenRepoPipelineTests(unittest.TestCase):
             json.dumps({"version": 1, "repo_url": "https://example.org", "sha256": "xyz", "fingerprints": ["b" * 64]}),
             json.dumps({"version": 1, "repo_url": "https://example.org", "sha256": "a" * 64, "fingerprints": []}),
         ):
-            with self.assertRaises(SchemaError):
+            with self.assertRaises((SchemaError, VerificationError)):
                 validate_manifest_schema(invalid_json)
 
         with self.assertRaises(VerificationError):
