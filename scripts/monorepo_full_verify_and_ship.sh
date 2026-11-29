@@ -8,6 +8,7 @@ GOLDEN_TEST_SCRIPT="$ROOT_DIR/scripts/test_cerebroflow_golden_repo.sh"
 MOBILE_CTL="$ROOT_DIR/scripts/mobile_ctl.sh"
 MOBILE_PKG="$ROOT_DIR/packages/enterprise-secure-mobile-skeleton"
 MOBILE_MANIFEST="$MOBILE_PKG/MANIFEST.sha256"
+SELF_SCRIPT="$ROOT_DIR/scripts/monorepo_full_verify_and_ship.sh"
 
 if ! git -C "$ROOT_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   printf 'Error: not a git repository: %s\n' "$ROOT_DIR" >&2
@@ -40,7 +41,13 @@ if [ -f "$MOBILE_CTL" ]; then
   sh "$MOBILE_CTL" status
 fi
 
-git -C "$ROOT_DIR" add -- packages scripts
+git -C "$ROOT_DIR" add -- \
+  "packages/cerebroflow-golden-repo" \
+  "$SELF_SCRIPT"
+if [ -f "$MOBILE_MANIFEST" ]; then
+  git -C "$ROOT_DIR" add -- "$MOBILE_MANIFEST"
+fi
+
 if git -C "$ROOT_DIR" diff --cached --quiet; then
   printf 'Note: no staged changes to commit in %s\n' "$ROOT_DIR"
 else
