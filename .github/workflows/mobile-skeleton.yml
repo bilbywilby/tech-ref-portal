@@ -32,14 +32,14 @@ jobs:
           sh "${GITHUB_WORKSPACE}/scripts/verify_mobile_skeleton.sh" "${GITHUB_WORKSPACE}"
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
           cache: gradle
 
       - name: Set up Android SDK API 35
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
         with:
           api-level: 35
 
