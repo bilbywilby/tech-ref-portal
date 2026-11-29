@@ -52,6 +52,22 @@ class GoldenRepoPipelineTests(unittest.TestCase):
         with self.assertRaises(NetworkError):
             policy.execute(lambda: (_ for _ in ()).throw(TimeoutError("down")), sleeper=lambda _: None)
 
+    def test_empty_urls_batch_and_retry_policy_validation(self) -> None:
+        with self.assertRaises(ValueError):
+            JitteredRetryPolicy(max_attempts=0)
+        with self.assertRaises(ValueError):
+            JitteredRetryPolicy(base_delay_sec=-0.1)
+        with self.assertRaises(ValueError):
+            JitteredRetryPolicy(jitter_min=1.5, jitter_max=1.0)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cache_file = Path(tmp) / "cache.json"
+            store = LocalCacheStore(cache_file)
+            res = evaluate_repositories_concurrently([], lambda _u, _p: (200, "", None, None), store)
+            self.assertEqual(res, {})
+            self.assertTrue(cache_file.is_file())
+            self.assertEqual(json.loads(cache_file.read_text(encoding="utf-8")), {})
+
     def test_local_cache_304_revalidation_and_digest_verification(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             store = LocalCacheStore(Path(tmp) / "cache.json")
