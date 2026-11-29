@@ -6,7 +6,13 @@ from pathlib import Path
 
 def validate_graph(nodes: list[dict], repo_root: Path | None = None) -> list[str]:
     errors: list[str] = []
-    by_id = {n["id"]: n for n in nodes}
+    by_id: dict[str, dict] = {}
+    for node in nodes:
+        nid = node["id"]
+        if nid in by_id:
+            errors.append(f"duplicate node id '{nid}'")
+            continue
+        by_id[nid] = node
 
     for node in nodes:
         nid = node["id"]
