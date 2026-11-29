@@ -23,7 +23,7 @@ a278bdf31ebbf5c61f3aef781080c7f649279f2e2ab119e3b4fa1c60576006b7  ./core/securit
 1af38526ebbd6b078d2538c4ae20ef1d9ec6ee0ec58db8d86149fcdeb1d7ca78  ./core/security/src/main/kotlin/security/skeleton/core/security/SpkiCertificatePinnerConfig.kt
 61e3d8de7dcabfb258ce480bffd7f5ad51cb2790dd7a89e86b57bc4ad2ece4e9  ./core/security/src/test/kotlin/security/skeleton/core/security/AndroidKeystoreManagerTest.kt
 941fe36bf3effec867e1cfbfb48f934cbf2daa95fc560499bd3b4c8bf6acfae5  ./core/security/src/test/kotlin/security/skeleton/core/security/AuditLoggerTest.kt
-d3221a2e3d5910c78a3f97726c97909b3fc291ec77e44d2d95e0bf5a76d46b46  ./core/security/src/test/kotlin/security/skeleton/core/security/SecurityGuardResultTest.kt
+d491ec9b5d27a0a25292b5e5ca7da9bc0cc6afd443bfbecc7b90bd3816709ff7  ./core/security/src/test/kotlin/security/skeleton/core/security/SecurityGuardResultTest.kt
 534ffb32b6f993e030fe1ebf712631bdb0c920b0e143086a51b671cdf79e2530  ./core/security/src/test/kotlin/security/skeleton/core/security/SpkiCertificatePinnerConfigTest.kt
 37b0930be26e573ecb3291bcfd6683a6513dade877d3011cecabe52c7c5ad2f6  ./core/ui/build.gradle.kts
 daa0fb1f32ba7ea85a07ef6302ab3d58c3407d7fd2aa03ec132cb9e38e8d9849  ./core/ui/src/main/AndroidManifest.xml

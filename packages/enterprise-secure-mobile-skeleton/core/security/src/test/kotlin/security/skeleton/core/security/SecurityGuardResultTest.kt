@@ -14,19 +14,20 @@ private class GuardOutcomeProvider(
 class SecurityGuardResultTest {
 
     @Test
-    fun returnsAllowedWhenIntegrityPasses() {
+    fun returnsSuccessWhenIntegrityPasses() {
         val result = evaluateIntegrityGuard(GuardOutcomeProvider(valid = true), "read_key") {
             "ok"
         }
-        assertTrue(result is SecurityGuardResult.Allowed)
-        assertEquals("ok", (result as SecurityGuardResult.Allowed).value)
+        assertTrue(result is SecurityGuardResult.Success)
+        assertEquals("ok", (result as SecurityGuardResult.Success).value)
     }
 
     @Test
-    fun returnsDeniedWhenIntegrityFails() {
+    fun returnsFailureWhenIntegrityFails() {
         val result = evaluateIntegrityGuard(GuardOutcomeProvider(valid = false), "read_key") {
             "unreachable"
         }
-        assertTrue(result is SecurityGuardResult.Denied)
+        assertTrue(result is SecurityGuardResult.Failure)
+        assertEquals("Integrity check failed for read_key", (result as SecurityGuardResult.Failure).reason)
     }
 }
