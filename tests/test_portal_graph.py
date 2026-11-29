@@ -369,6 +369,174 @@ class TestPortalGraph(unittest.TestCase):
             )
             self.assertNotEqual(proc.returncode, 0)
 
+    def test_pre_commit_hook_rejects_duplicate_node_id(self) -> None:
+        repo_root = globals().get("ROOT") or Path(__file__).resolve().parents[1]
+        hook_src = repo_root / ".githooks" / "pre-commit"
+        validator_src = repo_root / "scripts" / "validate_portal_graph.py"
+        self.assertTrue(hook_src.is_file())
+        self.assertTrue(validator_src.is_file())
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            repo_dir = Path(tmpdir)
+            (repo_dir / ".githooks").mkdir(parents=True, exist_ok=True)
+            (repo_dir / "scripts").mkdir(parents=True, exist_ok=True)
+            (repo_dir / "packages" / "portal-registry" / "src").mkdir(parents=True, exist_ok=True)
+            (repo_dir / "packages" / "compliance-core").mkdir(parents=True, exist_ok=True)
+            (repo_dir / "packages" / "resilience-sync").mkdir(parents=True, exist_ok=True)
+
+            hook_copy = repo_dir / ".githooks" / "pre-commit"
+            hook_copy.write_text(hook_src.read_text(encoding="utf-8"), encoding="utf-8")
+            hook_copy.chmod(0o755)
+
+            (repo_dir / "scripts" / "validate_portal_graph.py").write_text(
+                validator_src.read_text(encoding="utf-8"), encoding="utf-8"
+            )
+
+            duplicate_id_registry = (
+                'export interface PortalNodeDescriptor {\n'
+                '  id: string;\n'
+                '  layer: "app" | "package";\n'
+                '  path: string;\n'
+                '  summary: string;\n'
+                '  dependsOn: string[];\n'
+                '}\n\n'
+                'export const PORTAL_NODES: PortalNodeDescriptor[] = [\n'
+                '  {\n'
+                '    id: "@portal/compliance-core",\n'
+                '    layer: "package",\n'
+                '    path: "packages/compliance-core",\n'
+                '    summary: "First node with duplicate ID",\n'
+                '    dependsOn: [],\n'
+                '  },\n'
+                '  {\n'
+                '    id: "@portal/compliance-core",\n'
+                '    layer: "package",\n'
+                '    path: "packages/resilience-sync",\n'
+                '    summary: "Duplicate node ID",\n'
+                '    dependsOn: [],\n'
+                '  },\n'
+                '];\n'
+            )
+            (repo_dir / "packages" / "portal-registry" / "src" / "index.ts").write_text(
+                duplicate_id_registry, encoding="utf-8"
+            )
+
+            subprocess.run(["git", "init", "-q"], cwd=repo_dir, check=True)
+            proc = subprocess.run(
+                [str(hook_copy)],
+                cwd=repo_dir,
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(proc.returncode, 0)
+
+    def test_pre_commit_hook_rejects_self_dependency(self) -> None:
+        repo_root = globals().get("ROOT") or Path(__file__).resolve().parents[1]
+        hook_src = repo_root / ".githooks" / "pre-commit"
+        validator_src = repo_root / "scripts" / "validate_portal_graph.py"
+        self.assertTrue(hook_src.is_file())
+        self.assertTrue(validator_src.is_file())
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            repo_dir = Path(tmpdir)
+            (repo_dir / ".githooks").mkdir(parents=True, exist_ok=True)
+            (repo_dir / "scripts").mkdir(parents=True, exist_ok=True)
+            (repo_dir / "packages" / "portal-registry" / "src").mkdir(parents=True, exist_ok=True)
+            (repo_dir / "packages" / "compliance-core").mkdir(parents=True, exist_ok=True)
+
+            hook_copy = repo_dir / ".githooks" / "pre-commit"
+            hook_copy.write_text(hook_src.read_text(encoding="utf-8"), encoding="utf-8")
+            hook_copy.chmod(0o755)
+
+            (repo_dir / "scripts" / "validate_portal_graph.py").write_text(
+                validator_src.read_text(encoding="utf-8"), encoding="utf-8"
+            )
+
+            self_dep_registry = (
+                'export interface PortalNodeDescriptor {\n'
+                '  id: string;\n'
+                '  layer: "app" | "package";\n'
+                '  path: string;\n'
+                '  summary: string;\n'
+                '  dependsOn: string[];\n'
+                '}\n\n'
+                'export const PORTAL_NODES: PortalNodeDescriptor[] = [\n'
+                '  {\n'
+                '    id: "@portal/compliance-core",\n'
+                '    layer: "package",\n'
+                '    path: "packages/compliance-core",\n'
+                '    summary: "Self-referencing dependency edge",\n'
+                '    dependsOn: ["@portal/compliance-core"],\n'
+                '  },\n'
+                '];\n'
+            )
+            (repo_dir / "packages" / "portal-registry" / "src" / "index.ts").write_text(
+                self_dep_registry, encoding="utf-8"
+            )
+
+            subprocess.run(["git", "init", "-q"], cwd=repo_dir, check=True)
+            proc = subprocess.run(
+                [str(hook_copy)],
+                cwd=repo_dir,
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(proc.returncode, 0)
+
+    def test_pre_commit_hook_rejects_missing_required_node_fields(self) -> None:
+        repo_root = globals().get("ROOT") or Path(__file__).resolve().parents[1]
+        hook_src = repo_root / ".githooks" / "pre-commit"
+        validator_src = repo_root / "scripts" / "validate_portal_graph.py"
+        self.assertTrue(hook_src.is_file())
+        self.assertTrue(validator_src.is_file())
+
+        variants = [
+            ('missing_id', '  {\n    layer: "package",\n    path: "packages/compliance-core",\n    dependsOn: [],\n  },\n'),
+            ('missing_layer', '  {\n    id: "@portal/compliance-core",\n    path: "packages/compliance-core",\n    dependsOn: [],\n  },\n'),
+            ('missing_path', '  {\n    id: "@portal/compliance-core",\n    layer: "package",\n    dependsOn: [],\n  },\n'),
+        ]
+
+        for label, entry_body in variants:
+            with self.subTest(case=label), tempfile.TemporaryDirectory() as tmpdir:
+                repo_dir = Path(tmpdir)
+                (repo_dir / ".githooks").mkdir(parents=True, exist_ok=True)
+                (repo_dir / "scripts").mkdir(parents=True, exist_ok=True)
+                (repo_dir / "packages" / "portal-registry" / "src").mkdir(parents=True, exist_ok=True)
+                (repo_dir / "packages" / "compliance-core").mkdir(parents=True, exist_ok=True)
+
+                hook_copy = repo_dir / ".githooks" / "pre-commit"
+                hook_copy.write_text(hook_src.read_text(encoding="utf-8"), encoding="utf-8")
+                hook_copy.chmod(0o755)
+
+                (repo_dir / "scripts" / "validate_portal_graph.py").write_text(
+                    validator_src.read_text(encoding="utf-8"), encoding="utf-8"
+                )
+
+                registry_text = (
+                    'export interface PortalNodeDescriptor {\n'
+                    '  id: string;\n'
+                    '  layer: "app" | "package";\n'
+                    '  path: string;\n'
+                    '  summary: string;\n'
+                    '  dependsOn: string[];\n'
+                    '}\n\n'
+                    'export const PORTAL_NODES: PortalNodeDescriptor[] = [\n'
+                    + entry_body
+                    + '];\n'
+                )
+                (repo_dir / "packages" / "portal-registry" / "src" / "index.ts").write_text(
+                    registry_text, encoding="utf-8"
+                )
+
+                subprocess.run(["git", "init", "-q"], cwd=repo_dir, check=True)
+                proc = subprocess.run(
+                    [str(hook_copy)],
+                    cwd=repo_dir,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertNotEqual(proc.returncode, 0, msg=f"{label}: {proc.stdout} {proc.stderr}")
+
 
 if __name__ == "__main__":
     unittest.main()
