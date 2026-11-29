@@ -110,6 +110,19 @@ class TestOblivionHardening(unittest.TestCase):
                 episode_id = start_body.get("episode_id") or start_body.get("id")
                 self.assertTrue(episode_id)
 
+                # 4b. Replaying POST /episodes/start with same req_key returns same episode
+                conn.request(
+                    "POST",
+                    "/episodes/start",
+                    body=start_payload,
+                    headers=auth_headers,
+                )
+                resp_replay_start = conn.getresponse()
+                replay_start_body = json.loads(resp_replay_start.read().decode("utf-8"))
+                self.assertEqual(resp_replay_start.status, 200)
+                replay_id = replay_start_body.get("episode_id") or replay_start_body.get("id")
+                self.assertEqual(replay_id, episode_id)
+
                 # 5. Invalid outcome status returns validation error (400/422)
                 invalid_outcome_body = json.dumps({
                     "episode_id": episode_id,
@@ -145,6 +158,18 @@ class TestOblivionHardening(unittest.TestCase):
                 self.assertEqual(resp_updated.status, 200)
                 self.assertEqual(updated_body.get("version"), 2)
 
+                # 6b. Replaying POST /episodes/outcome with same req_key stays idempotent
+                conn.request(
+                    "POST",
+                    "/episodes/outcome",
+                    body=valid_outcome_body,
+                    headers=auth_headers,
+                )
+                resp_replay_outcome = conn.getresponse()
+                replay_outcome_body = json.loads(resp_replay_outcome.read().decode("utf-8"))
+                self.assertEqual(resp_replay_outcome.status, 200)
+                self.assertEqual(replay_outcome_body.get("version"), 2)
+
                 # 7. Stale expect_version triggers CAS conflict (409)
                 conflict_body = json.dumps({
                     "episode_id": episode_id,
@@ -161,6 +186,38 @@ class TestOblivionHardening(unittest.TestCase):
                 resp_conflict = conn.getresponse()
                 resp_conflict.read()
                 self.assertEqual(resp_conflict.status, 409)
+
+                # 8. Alias and email enhancement routes + missing field 400 check
+                conn.request(
+                    "POST",
+                    "/aliases",
+                    body=json.dumps({"alias": "ex-svc", "canonical": "example-svc"}),
+                    headers=auth_headers,
+                )
+                resp_alias = conn.getresponse()
+                resp_alias.read()
+                self.assertEqual(resp_alias.status, 200)
+
+                conn.request(
+                    "POST",
+                    "/emails/enhance",
+                    body=json.dumps({"service": "example-svc", "jurisdiction": "gdpr"}),
+                    headers=auth_headers,
+                )
+                resp_email = conn.getresponse()
+                email_body = json.loads(resp_email.read().decode("utf-8"))
+                self.assertEqual(resp_email.status, 200)
+                self.assertTrue(email_body)
+
+                conn.request(
+                    "POST",
+                    "/aliases",
+                    body=json.dumps({"alias": "missing-canonical"}),
+                    headers=auth_headers,
+                )
+                resp_missing = conn.getresponse()
+                resp_missing.read()
+                self.assertEqual(resp_missing.status, 400)
             finally:
                 conn.close()
         finally:
