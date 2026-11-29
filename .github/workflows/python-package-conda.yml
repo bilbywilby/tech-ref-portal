@@ -18,6 +18,7 @@ jobs:
       uses: conda-incubator/setup-miniconda@v4
       with:
         auto-update-conda: false
+        channels: defaults
     - name: Add conda to system path
       run: |
         echo "$CONDA/bin" >> "$GITHUB_PATH"
