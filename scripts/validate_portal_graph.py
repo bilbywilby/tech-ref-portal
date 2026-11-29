@@ -1,15 +1,22 @@
 import json
+import re
 import sys
 from pathlib import Path
 
 
-def validate_graph(nodes: list[dict]) -> list[str]:
+def validate_graph(nodes: list[dict], repo_root: Path | None = None) -> list[str]:
     errors: list[str] = []
     by_id = {n["id"]: n for n in nodes}
 
     for node in nodes:
         nid = node["id"]
         layer = node["layer"]
+        rel_path = node.get("path")
+        if repo_root is not None and rel_path:
+            target = repo_root / rel_path
+            if not target.exists():
+                errors.append(f"{nid}: missing workspace path '{rel_path}'")
+
         for dep in node.get("dependsOn", []):
             if dep not in by_id:
                 errors.append(f"{nid}: missing dependency node '{dep}'")
@@ -43,32 +50,43 @@ def validate_graph(nodes: list[dict]) -> list[str]:
     return errors
 
 
+def parse_registry_nodes(ts_text: str) -> list[dict]:
+    blocks = re.findall(r"\{([^{}]*)\}", ts_text, flags=re.DOTALL)
+    parsed: list[dict] = []
+    for block in blocks:
+        id_m = re.search(r'\bid:\s*"([^"]+)"', block)
+        layer_m = re.search(r'\blayer:\s*"(app|package)"', block)
+        if not id_m or not layer_m:
+            continue
+        path_m = re.search(r'\bpath:\s*"([^"]+)"', block)
+        deps_m = re.search(r'\bdependsOn:\s*\[([^\]]*)\]', block, flags=re.DOTALL)
+        deps = re.findall(r'"([^"]+)"', deps_m.group(1)) if deps_m else []
+        parsed.append({
+            "id": id_m.group(1),
+            "layer": layer_m.group(1),
+            "path": path_m.group(1) if path_m else "",
+            "dependsOn": deps,
+        })
+    return parsed
+
+
 def main() -> int:
-    registry_file = Path("packages/portal-registry/src/index.ts")
+    repo_root = Path(__file__).resolve().parents[1]
+    registry_file = repo_root / "packages/portal-registry/src/index.ts"
     if not registry_file.exists():
         print("Missing packages/portal-registry/src/index.ts", file=sys.stderr)
         return 1
 
-    # Validate sample topology payload as a quick structural check
-    sample = [
-        {"id": "@portal/compliance-core", "layer": "package", "dependsOn": []},
-        {"id": "@portal/resilience-sync", "layer": "package", "dependsOn": ["@portal/compliance-core"]},
-        {"id": "@portal/portal-registry", "layer": "package", "dependsOn": ["@portal/compliance-core"]},
-        {
-            "id": "@portal/portal-web",
-            "layer": "app",
-            "dependsOn": [
-                "@portal/compliance-core",
-                "@portal/resilience-sync",
-                "@portal/portal-registry",
-            ],
-        },
-    ]
-    errs = validate_graph(sample)
+    nodes = parse_registry_nodes(registry_file.read_text(encoding="utf-8"))
+    if not nodes:
+        print("No PORTAL_NODES descriptors parsed from registry", file=sys.stderr)
+        return 1
+
+    errs = validate_graph(nodes, repo_root=repo_root)
     if errs:
         print(json.dumps({"ok": False, "errors": errs}, indent=2))
         return 1
-    print(json.dumps({"ok": True, "nodeCount": len(sample), "errors": []}))
+    print(json.dumps({"ok": True, "nodeCount": len(nodes), "errors": []}))
     return 0
 
 

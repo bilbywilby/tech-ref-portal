@@ -2,8 +2,9 @@ import sys
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from validate_portal_graph import validate_graph
+REPO_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO_ROOT / "scripts"))
+from validate_portal_graph import parse_registry_nodes, validate_graph
 
 
 class TestPortalGraph(unittest.TestCase):
@@ -29,6 +30,12 @@ class TestPortalGraph(unittest.TestCase):
         ]
         errs = validate_graph(nodes)
         self.assertTrue(any("cannot depend on app node" in e for e in errs))
+
+    def test_live_portal_registry_paths_and_edges(self) -> None:
+        reg_path = REPO_ROOT / "packages/portal-registry/src/index.ts"
+        nodes = parse_registry_nodes(reg_path.read_text(encoding="utf-8"))
+        self.assertEqual(len(nodes), 4)
+        self.assertEqual(validate_graph(nodes, repo_root=REPO_ROOT), [])
 
 
 if __name__ == "__main__":
