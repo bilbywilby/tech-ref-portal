@@ -5,9 +5,9 @@ ec0ef0af8c94ff9931f6042fb317528017f3d97f37ae04693c02a9e023689a77  ./app/src/main
 c2454e2a53c949154c97fa3fd1f956d3a682700cce5332b9fe0977685913d067  ./build.gradle.kts
 6e0c75c306ae0109957a1389ce37c505614328329bfec57b957de058cb0eaf6a  ./core/data/build.gradle.kts
 daa0fb1f32ba7ea85a07ef6302ab3d58c3407d7fd2aa03ec132cb9e38e8d9849  ./core/data/src/main/AndroidManifest.xml
-a7d7c114075111f73bdebb357c670d58c25c3213fa101b05e4aca018f5520fc6  ./core/data/src/main/kotlin/security/skeleton/core/data/EncryptedJournalRepository.kt
+d32994bdfadf3b562931ab7c304acb073cee7db6369e7d33601b4e9536b92cf3  ./core/data/src/main/kotlin/security/skeleton/core/data/EncryptedJournalRepository.kt
 45cf404deef95687e9017aaef036904a86d07b6a03cc250379ab932b9629f302  ./core/data/src/main/kotlin/security/skeleton/core/data/SqlCipherDatabaseConfig.kt
-803cc57754d6139ea02d94d2d7863b5543ea2a32a551ddf6f09be3fcd681a473  ./core/data/src/test/kotlin/security/skeleton/core/data/EncryptedJournalRepositoryTest.kt
+1ffe32bd57b101ce5187af8ab7c9a2416ea2ff654739d5f461c6e576aba05d1a  ./core/data/src/test/kotlin/security/skeleton/core/data/EncryptedJournalRepositoryTest.kt
 bd705ab43fd7c05050257b9bdaa4a4a88b94fa1c90d8898fef280f3538c8ad27  ./core/data/src/test/kotlin/security/skeleton/core/data/SqlCipherSessionGuardTest.kt
 9f36399b3351ea35aecbee1083cebef4a0d7c0384c0f61c39c194ee6285f67e0  ./core/domain/build.gradle.kts
 daa0fb1f32ba7ea85a07ef6302ab3d58c3407d7fd2aa03ec132cb9e38e8d9849  ./core/domain/src/main/AndroidManifest.xml
