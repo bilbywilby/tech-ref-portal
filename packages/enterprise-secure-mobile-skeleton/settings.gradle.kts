@@ -16,3 +16,10 @@ include(
     ":core:ui",
     ":feature:journal"
 )
+
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
