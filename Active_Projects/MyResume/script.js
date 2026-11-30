@@ -1,3 +1,4 @@
+/* global document, alert */
 document.addEventListener('DOMContentLoaded', function () {
     var contactForm = document.getElementById('contact-form');
 

@@ -12,7 +12,12 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: "22"
-      - run: npm ci --no-audit --no-fund && npm install --no-save typescript@5 lucide-react @types/react @types/react-dom
+      - run: |
+          set -euo pipefail
+          if [ -f package-lock.json ]; then
+            npm ci --no-audit --no-fund
+          fi
+          npm install --no-save typescript@5 lucide-react @types/react @types/react-dom
       - run: |
           set -euo pipefail
           for entry in \
@@ -26,5 +31,6 @@ jobs:
             case "$entry" in
               apps/portal-web/*) jsx_flag="--jsx react-jsx" ;;
             esac
-            ./node_modules/.bin/tsc --noEmit --strict --target ES2022 --module ESNext --moduleResolution bundler $jsx_flag "$entry"
+            ./node_modules/.bin/tsc --noEmit --strict --target ES2022 \
+              --module ESNext --moduleResolution bundler --skipLibCheck $jsx_flag "$entry"
           done

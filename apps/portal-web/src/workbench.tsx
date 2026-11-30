@@ -1,46 +1,16 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import {
   Activity,
-  AlertTriangle,
-  ArrowLeft,
-  ArrowRight,
   BookOpen,
-  Check,
   CheckCircle2,
-  ChevronDown,
-  ChevronRight,
-  Clock,
   Compass,
-  Copy,
   GitBranch,
-  Info,
-  KeyRound,
-  Layers,
-  Lock,
-  Plus,
-  RotateCcw,
-  Search,
-  Send,
   Server,
-  Shield,
-  Sparkles,
   Terminal,
-  Zap,
 } from "lucide-react";
 
 const MAX_BODY_BYTES = 1048576;
 const EXPECTED_OBLIVION_TOKEN = "secret-token-value";
-const SLUG_PATTERN = /^[a-z0-9][a-z0-9_-]{1,63}$/;
-const VALID_OUTCOMES = [
-  "awaiting_response",
-  "confirmed_deleted",
-  "declined",
-  "emailed",
-  "escalated",
-  "opened",
-  "stalled",
-];
-
 const INITIAL_WORKSPACE_NODES = [
   {
     id: "@portal/compliance-core",
@@ -331,7 +301,7 @@ export function PortalWorkbench() {
   const [activeGlossaryKey, setActiveGlossaryKey] = useState("dag-layers");
   const [verifiedStages, setVerifiedStages] = useState(["stage-graph"]);
   const [tokenInput, setTokenInput] = useState(EXPECTED_OBLIVION_TOKEN);
-  const [nodes, setNodes] = useState(() =>
+  const [nodes] = useState(() =>
     INITIAL_WORKSPACE_NODES.map((n) => ({ ...n, dependsOn: [...n.dependsOn] }))
   );
 
