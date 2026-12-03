@@ -6,7 +6,7 @@ import tkinter as tk
 url = "https://api.openweathermap.org/data/2.5/weather"
 
 # Define the API key
-api_key = "your_api_key"
+api_key = os.getenv("OPENWEATHER_API_KEY", "")
 
 # Define the units
 units = "metric"
