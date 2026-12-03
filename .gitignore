@@ -23,3 +23,15 @@ Active_Projects/YouTubeDownloading/
 ProjectBuilder/gradle/wrapper/gradle-wrapper.jar
 # Android manifests are source, not build output
 !packages/enterprise-secure-mobile-skeleton/**/src/main/AndroidManifest.xml
+# --- Managed Build & Dependency Wildcards ---
+**/[Bb]in/
+**/[Oo]bj/
+**/build/
+**/__pycache__/
+**/*.py[cod]
+**/*.class
+**/*.dll
+**/*.exe
+**/*.log
+**/*.cache
+**/node_modules/
