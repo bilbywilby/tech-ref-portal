@@ -10,14 +10,6 @@ github_deploy/
 .git-credentials
 __pycache__/
 node_modules/
-Active_Projects/YouTubeDownloading/A Matter of Trust (Official HD Video).mp4/A Matter of Trust (Official HD Video).mp4
-Active_Projects/YouTubeDownloading/Allentown (Official Video).mp4/Allentown (Official Video).mp4
-Active_Projects/YouTubeDownloading/And So It Goes (Official Video).mp4/And So It Goes (Official Video).mp4
-Active_Projects/YouTubeDownloading/BILLY JOEL  Air(Dublinesque)  Piano Solo　ビリー・ジョエル「エール」.mp4/BILLY JOEL  Air(Dublinesque)  Piano Solo　ビリー・ジョエル「エール」.mp4
-Active_Projects/YouTubeDownloading/Baby Grand (Official Video).mp4/Baby Grand (Official Video).mp4
-Active_Projects/YouTubeDownloading/Back In the USSR (from A Matter of Trust - The Bridge to Russia).mp4/Back In the USSR (from A Matter of Trust - The Bridge to Russia).mp4
-Active_Projects/YouTubeDownloading/Big Shot (Official Video).mp4/Big Shot (Official Video).mp4
-Active_Projects/YouTubeDownloading/DOnt Let the Sun Go Down/Elton John & Billy Joel - Dont Let the Sun Go Down on Me live @ Xcel Energy Center 5509.mp4
 **/obj/
 **/bin/
 **/*.wasm
