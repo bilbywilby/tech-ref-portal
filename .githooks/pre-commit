@@ -1,8 +1,9 @@
-#!/usr/bin/env bash
-set -euo pipefail
-umask 077
-
-REPO_ROOT="$(git rev-parse --show-toplevel)"
-cd "$REPO_ROOT"
-
-python3 scripts/validate_portal_graph.py
+#!/bin/sh
+set -eu
+cd "$(git rev-parse --show-toplevel)"
+NODES="nodes.json"
+if [ -f scripts/gen-nodes.ts ]; then
+  node scripts/gen-nodes.ts "$NODES"
+fi
+python3 scripts/validate_portal_graph.py "$NODES" --repo-root .
+git add "$NODES"

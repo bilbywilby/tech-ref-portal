@@ -1,4 +1,5 @@
 export type VectorClock = Record<string, number>;
+
 export type ClockRelation = "equal" | "dominates" | "dominated" | "concurrent";
 
 export function compareClocks(a: VectorClock, b: VectorClock): ClockRelation {
@@ -6,24 +7,24 @@ export function compareClocks(a: VectorClock, b: VectorClock): ClockRelation {
   let aGreater = false;
   let bGreater = false;
 
-  for (const k of keys) {
-    const va = a[k] ?? 0;
-    const vb = b[k] ?? 0;
+  for (const key of keys) {
+    const va = a[key] ?? 0;
+    const vb = b[key] ?? 0;
     if (va > vb) aGreater = true;
-    if (vb > va) bGreater = true;
+    else if (vb > va) bGreater = true;
   }
 
-  if (!aGreater && !bGreater) return "equal";
-  if (aGreater && !bGreater) return "dominates";
-  if (bGreater && !aGreater) return "dominated";
-  return "concurrent";
+  if (aGreater && bGreater) return "concurrent";
+  if (aGreater) return "dominates";
+  if (bGreater) return "dominated";
+  return "equal";
 }
 
 export function mergeClocks(a: VectorClock, b: VectorClock): VectorClock {
   const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
-  const merged: VectorClock = {};
-  for (const k of keys) {
-    merged[k] = Math.max(a[k] ?? 0, b[k] ?? 0);
+  const result: VectorClock = {};
+  for (const key of keys) {
+    result[key] = Math.max(a[key] ?? 0, b[key] ?? 0);
   }
-  return merged;
+  return result;
 }

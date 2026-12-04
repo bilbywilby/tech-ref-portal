@@ -1,13 +1,11 @@
 export const SLUG_PATTERN = /^[a-z0-9][a-z0-9_-]{1,63}$/;
 
 export const VALID_EPISODE_OUTCOMES = [
-  "awaiting_response",
-  "confirmed_deleted",
-  "declined",
-  "emailed",
-  "escalated",
-  "opened",
-  "stalled",
+  "approved",
+  "denied",
+  "pending_review",
+  "appealed",
+  "resolved",
 ] as const;
 
 export type EpisodeOutcome = (typeof VALID_EPISODE_OUTCOMES)[number];
