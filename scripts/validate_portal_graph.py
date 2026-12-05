@@ -6,6 +6,7 @@ import argparse
 import heapq
 import json
 import re
+import sys
 from collections import deque
 from pathlib import Path
 from typing import Any
@@ -92,13 +93,17 @@ def parse_registry_nodes(ts_text: str) -> list[dict[str, Any]]:
                 if dep_val:
                     deps.append(dep_val)
 
+        deps_value: Any = deps
+        if deps_match is None and re.search(r"\bdependsOn\s*:", block):
+            bad = re.search(r"\bdependsOn\s*:\s*([^,\n}]*)", block)
+            deps_value = bad.group(1).strip() if bad else ""
         parsed.append(
             {
                 "id": id_match.group(1),
                 "layer": layer_match.group(1),
                 "path": path_match.group(1) if path_match else "",
                 "summary": summary_match.group(1) if summary_match else "",
-                "dependsOn": deps,
+                "dependsOn": deps_value,
             }
         )
 
@@ -344,7 +349,10 @@ def main(argv: list[str] | None = None) -> int:
         "dependents": {k: sorted(v) for k, v in sorted(reverse.items())},
         "errors": errors,
     }
-    print(json.dumps(payload, indent=2))
+    cycle = detect_cycle_path(forward)
+    if cycle:
+        payload["cycle"] = cycle
+    print(json.dumps(payload, indent=2 if sys.stdout.isatty() else None))
     return 0 if not errors else 1
 
 
