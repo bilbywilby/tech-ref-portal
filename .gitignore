@@ -39,3 +39,4 @@ ProjectBuilder/gradle/wrapper/gradle-wrapper.jar
 *.egg-info/
 .pytest_cache/
 .coverage
+packages/portal-registry/nodes.json
