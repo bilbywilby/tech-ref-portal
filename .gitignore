@@ -35,3 +35,7 @@ ProjectBuilder/gradle/wrapper/gradle-wrapper.jar
 **/*.log
 **/*.cache
 **/node_modules/
+.venv/
+*.egg-info/
+.pytest_cache/
+.coverage

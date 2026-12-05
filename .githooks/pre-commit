@@ -5,5 +5,9 @@ NODES="nodes.json"
 if [ -f scripts/gen-nodes.ts ]; then
   node scripts/gen-nodes.ts "$NODES"
 fi
-python3 scripts/validate_portal_graph.py "$NODES" --repo-root .
-git add "$NODES"
+if [ -f "$NODES" ]; then
+  python3 scripts/validate_portal_graph.py "$NODES" --repo-root .
+  git add "$NODES"
+else
+  python3 scripts/validate_portal_graph.py --repo-root .
+fi

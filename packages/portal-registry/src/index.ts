@@ -1,8 +1,8 @@
-export type NodeLayer = "app" | "package";
+export type PortalLayer = "app" | "package";
 
 export interface PortalNodeDescriptor {
   id: string;
-  layer: NodeLayer;
+  layer: PortalLayer;
   path: string;
   summary: string;
   dependsOn: string[];
@@ -20,25 +20,25 @@ export const PORTAL_NODES: PortalNodeDescriptor[] = [
     id: "@portal/resilience-sync",
     layer: "package",
     path: "packages/resilience-sync",
-    summary: "Vector clock comparison and merge primitives",
+    summary: "Vector clock comparison and deterministic merge",
     dependsOn: [],
   },
   {
     id: "@portal/portal-registry",
     layer: "package",
     path: "packages/portal-registry",
-    summary: "Canonical workspace node registry",
+    summary: "Canonical workspace node registry descriptors",
     dependsOn: ["@portal/compliance-core"],
   },
   {
     id: "@portal/portal-web",
     layer: "app",
     path: "apps/portal-web",
-    summary: "Portal catalog view composition",
+    summary: "Reference portal catalog view layer",
     dependsOn: [
-      "@portal/portal-registry",
       "@portal/compliance-core",
       "@portal/resilience-sync",
+      "@portal/portal-registry",
     ],
   },
 ];

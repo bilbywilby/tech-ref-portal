@@ -1,3 +1,5 @@
-from portal.schemas import PortalConfigModel
+"""Tech Reference Portal core package."""
 
-__all__ = ["PortalConfigModel"]
+from portal.schemas import PortalConfigModel, PortalNodeModel
+
+__all__ = ["PortalConfigModel", "PortalNodeModel"]

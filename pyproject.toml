@@ -5,17 +5,20 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "tech-ref-portal"
 version = "0.1.0"
-requires-python = ">=3.12"
+description = "Reference portal schemas, DAG validator, and monorepo node descriptors"
+requires-python = ">=3.11"
 dependencies = [
-    "pydantic>=2.0",
+    "pydantic>=2.7.0",
 ]
+
+[tool.setuptools.packages.find]
+include = ["portal*"]
 
 [tool.pytest.ini_options]
 minversion = "7.0"
 addopts = "-ra -q --strict-markers --cov=portal --cov-report=term-missing"
 testpaths = ["tests"]
-asyncio_mode = "auto"
 markers = [
     "unit: Unit tests for Pydantic schema validation",
-    "integration: Integration and file parsing tests",
+    "integration: Graph validation and file parsing tests",
 ]
