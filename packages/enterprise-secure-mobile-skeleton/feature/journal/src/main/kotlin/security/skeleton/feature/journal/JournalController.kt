@@ -10,23 +10,27 @@ class JournalController(
 ) {
     private val lock = ReentrantLock()
 
-    fun saveEntry(entry: JournalEntry): JournalEntry = lock.withLock {
-        require(entry.id.isNotBlank()) { "JournalEntry.id must not be blank" }
-        require(entry.title.isNotBlank()) { "JournalEntry.title must not be blank" }
+    suspend fun saveEntry(id: String, title: String, body: String): JournalEntry {
+        val cleanId = lock.withLock {
+            require(id.isNotBlank()) { "Entry id must not be blank" }
+            id.trim()
+        }
+        val cleanTitle = lock.withLock {
+            require(title.isNotBlank()) { "Entry title must not be blank" }
+            title.trim()
+        }
+        val entry = JournalEntry(id = cleanId, title = cleanTitle, body = body)
         repository.upsert(entry)
+        return entry
     }
 
-    fun loadEntry(id: String): JournalEntry? = lock.withLock {
-        if (id.isBlank()) return@withLock null
-        repository.findById(id)
-    }
+    suspend fun entries(): List<JournalEntry> = repository.list()
 
-    fun listEntries(): List<JournalEntry> = lock.withLock {
-        repository.listAll()
-    }
-
-    fun removeEntry(id: String): Boolean = lock.withLock {
-        if (id.isBlank()) return@withLock false
-        repository.deleteById(id)
+    suspend fun removeEntry(id: String): Boolean {
+        val cleanId = lock.withLock {
+            require(id.isNotBlank()) { "Entry id must not be blank" }
+            id.trim()
+        }
+        return repository.delete(cleanId)
     }
 }

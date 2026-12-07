@@ -4,28 +4,22 @@ import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
 class AndroidKeystoreManager(
-    private val provider: KeystoreProvider = DefaultKeystoreProvider()
+    private val provider: KeystoreProvider
 ) {
     private val lock = ReentrantLock()
-    private val provisionedAliases = LinkedHashSet<String>()
 
-    fun ensureKeyAlias(alias: String): SecurityGuardResult<String> = lock.withLock {
+    fun requireValidAlias(alias: String): SecurityGuardResult<String> = lock.withLock {
+        val integrity = provider.verifyIntegrity()
+        if (integrity is SecurityGuardResult.Failure) {
+            return@withLock SecurityGuardResult.Failure(integrity.reason)
+        }
         val trimmed = alias.trim()
-        if (trimmed.isEmpty()) {
-            return@withLock SecurityGuardResult.Failure("Keystore alias must not be blank")
+        if (trimmed.isEmpty() || trimmed != alias) {
+            return@withLock SecurityGuardResult.Failure("Key alias must be non-blank without surrounding whitespace")
         }
-        if (!provider.verifyIntegrity()) {
-            return@withLock SecurityGuardResult.Failure("Keystore integrity check failed")
+        if (!provider.hasAlias(trimmed)) {
+            return@withLock SecurityGuardResult.Failure("Key alias not found: $trimmed")
         }
-        val resolved = provider.getOrCreateAesKeyAlias(trimmed)
-        if (resolved.isBlank()) {
-            return@withLock SecurityGuardResult.Failure("Keystore returned blank alias")
-        }
-        provisionedAliases.add(resolved)
-        SecurityGuardResult.Success(resolved)
-    }
-
-    fun hasProvisionedAlias(alias: String): Boolean = lock.withLock {
-        provisionedAliases.contains(alias.trim())
+        SecurityGuardResult.Success(trimmed)
     }
 }

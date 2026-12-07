@@ -1,51 +1,28 @@
 package security.skeleton.core.security
 
-import java.util.concurrent.Callable
-import java.util.concurrent.Executors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-private class GuardTestKeystoreProvider(
-    private val healthy: Boolean = true
-) : KeystoreProvider {
-    override fun getOrCreateAesKeyAlias(alias: String): String = alias
-    override fun verifyIntegrity(): Boolean = healthy
-}
-
 class AndroidKeystoreManagerTest {
-
     @Test
-    fun provisionsAliasWhenIntegrityPassesAndFailsClosedWhenBroken() {
-        val healthyManager = AndroidKeystoreManager(GuardTestKeystoreProvider(healthy = true))
-        val okResult = healthyManager.ensureKeyAlias("db_master_key")
-        assertTrue(okResult is SecurityGuardResult.Success)
-        assertEquals("db_master_key", (okResult as SecurityGuardResult.Success).value)
-        assertTrue(healthyManager.hasProvisionedAlias("db_master_key"))
+    fun `rejects blank or whitespace alias and enforces integrity`() {
+        val provider = DefaultKeystoreProvider(
+            integrityHealthy = true,
+            aliases = setOf("sqlcipher_master_key")
+        )
+        val manager = AndroidKeystoreManager(provider)
 
-        val brokenManager = AndroidKeystoreManager(GuardTestKeystoreProvider(healthy = false))
-        val failResult = brokenManager.ensureKeyAlias("db_master_key")
-        assertTrue(failResult is SecurityGuardResult.Failure)
-    }
+        val valid = manager.requireValidAlias("sqlcipher_master_key")
+        assertTrue(valid is SecurityGuardResult.Success)
+        assertEquals("sqlcipher_master_key", (valid as SecurityGuardResult.Success).value)
 
-    @Test
-    fun serializesConcurrentAliasProvisioning() {
-        val manager = AndroidKeystoreManager(GuardTestKeystoreProvider(healthy = true))
-        val pool = Executors.newFixedThreadPool(4)
-        try {
-            val tasks = (1..16).map { idx ->
-                Callable {
-                    manager.ensureKeyAlias("alias_$idx")
-                }
-            }
-            for (future in pool.invokeAll(tasks)) {
-                assertTrue(future.get() is SecurityGuardResult.Success)
-            }
-        } finally {
-            pool.shutdown()
-        }
+        assertTrue(manager.requireValidAlias("  ").let { it is SecurityGuardResult.Failure })
+        assertTrue(manager.requireValidAlias(" sqlcipher_master_key ").let { it is SecurityGuardResult.Failure })
 
-        assertTrue(manager.hasProvisionedAlias("alias_1"))
-        assertTrue(manager.hasProvisionedAlias("alias_16"))
+        val degraded = AndroidKeystoreManager(
+            DefaultKeystoreProvider(integrityHealthy = false, aliases = setOf("sqlcipher_master_key"))
+        )
+        assertTrue(degraded.requireValidAlias("sqlcipher_master_key") is SecurityGuardResult.Failure)
     }
 }

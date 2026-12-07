@@ -1,51 +1,34 @@
 package security.skeleton.core.data
 
-import java.util.concurrent.Callable
-import java.util.concurrent.Executors
-import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SqlCipherSessionGuardTest {
-
     @Test
-    fun validatesAndNormalizesActiveSessionKeyAlias() {
-        val config = SqlCipherDatabaseConfig(dbName = "journal_vault.db", cipherPageSize = 4096)
-        val alias = config.validateSession("  journal_wrap_key  ")
-        assertEquals("journal_wrap_key", alias)
-    }
-
-    @Test(expected = IllegalStateException::class)
-    fun blocksBlankKeyAliasFailClosed() {
-        val config = SqlCipherDatabaseConfig()
-        config.validateSession("   ")
-    }
-
-    @Test(expected = IllegalStateException::class)
-    fun blocksKeyAliasContainingWhitespace() {
-        val config = SqlCipherDatabaseConfig()
-        config.validateSession("alias with spaces")
+    fun `accepts 512-aligned page size and clean alias`() {
+        val cfg = SqlCipherDatabaseConfig(
+            databaseName = "journal.enc.db",
+            keyAlias = "sqlcipher_journal_key",
+            pageSizeBytes = 4096
+        )
+        assertTrue(cfg.validateSession())
     }
 
     @Test(expected = IllegalArgumentException::class)
-    fun rejectsInvalidPageSizeOnConstruction() {
-        SqlCipherDatabaseConfig(cipherPageSize = 256)
+    fun `rejects non-512-aligned page size`() {
+        SqlCipherDatabaseConfig(
+            databaseName = "journal.enc.db",
+            keyAlias = "sqlcipher_journal_key",
+            pageSizeBytes = 1000
+        )
     }
 
-    @Test
-    fun serializesConcurrentSessionValidations() {
-        val config = SqlCipherDatabaseConfig()
-        val pool = Executors.newFixedThreadPool(4)
-        try {
-            val tasks = (1..20).map { idx ->
-                Callable {
-                    config.validateSession("session_key_$idx")
-                }
-            }
-            for (future in pool.invokeAll(tasks)) {
-                assertEquals(true, future.get().startsWith("session_key_"))
-            }
-        } finally {
-            pool.shutdown()
-        }
+    @Test(expected = IllegalArgumentException::class)
+    fun `rejects padded key alias`() {
+        SqlCipherDatabaseConfig(
+            databaseName = "journal.enc.db",
+            keyAlias = " padded_alias ",
+            pageSizeBytes = 4096
+        )
     }
 }

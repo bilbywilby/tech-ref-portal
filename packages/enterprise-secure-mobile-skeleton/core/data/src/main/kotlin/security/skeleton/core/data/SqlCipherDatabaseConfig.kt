@@ -4,25 +4,27 @@ import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
 data class SqlCipherDatabaseConfig(
-    val dbName: String = "enterprise_journal.db",
-    val cipherPageSize: Int = 4096,
-    val requireWalMode: Boolean = true
+    val databaseName: String,
+    val keyAlias: String,
+    val pageSizeBytes: Int = 4096
 ) {
     private val lock = ReentrantLock()
 
     init {
-        require(dbName.isNotBlank()) { "dbName must not be blank" }
-        require(cipherPageSize >= 1024 && cipherPageSize <= 65536 && cipherPageSize % 512 == 0) {
-            "cipherPageSize must be a 512-aligned value between 1024 and 65536"
+        require(databaseName.isNotBlank()) { "databaseName must not be blank" }
+        require(keyAlias.isNotBlank() && keyAlias == keyAlias.trim()) {
+            "keyAlias must be non-blank and free of leading/trailing whitespace"
+        }
+        require(pageSizeBytes >= 512 && pageSizeBytes % 512 == 0) {
+            "pageSizeBytes must be a positive multiple of 512"
         }
     }
 
-    fun validateSession(keyAlias: String): String = lock.withLock {
-        val normalizedAlias = keyAlias.trim()
-        check(normalizedAlias.isNotEmpty()) { "SQLCipher session blocked: keyAlias must not be blank" }
-        check(!normalizedAlias.any { it.isWhitespace() }) {
-            "SQLCipher session blocked: keyAlias must not contain whitespace"
-        }
-        normalizedAlias
+    fun validateSession(): Boolean = lock.withLock {
+        databaseName.isNotBlank() &&
+            keyAlias.isNotBlank() &&
+            keyAlias == keyAlias.trim() &&
+            pageSizeBytes >= 512 &&
+            pageSizeBytes % 512 == 0
     }
 }

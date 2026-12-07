@@ -4,36 +4,41 @@ import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 import security.skeleton.core.domain.JournalEntry
 import security.skeleton.core.domain.JournalRepository
+import security.skeleton.core.security.KeystoreProvider
+import security.skeleton.core.security.SecurityGuardResult
 
 class EncryptedJournalRepository(
-    private val databaseConfig: SqlCipherDatabaseConfig = SqlCipherDatabaseConfig(),
-    private val keyAliasProvider: () -> String = { "journal_db_key" }
+    private val keystoreProvider: KeystoreProvider,
+    private val config: SqlCipherDatabaseConfig
 ) : JournalRepository {
     private val lock = ReentrantLock()
-    private val entries = LinkedHashMap<String, JournalEntry>()
+    private val store = linkedMapOf<String, JournalEntry>()
 
-    override fun upsert(entry: JournalEntry): JournalEntry = lock.withLock {
-        require(entry.id.isNotBlank()) { "JournalEntry.id must not be blank" }
-        require(entry.title.isNotBlank()) { "JournalEntry.title must not be blank" }
-        databaseConfig.validateSession(keyAliasProvider())
-        entries[entry.id] = entry
-        entry
+    private fun ensureGuarded(): Unit = lock.withLock {
+        check(config.validateSession()) { "Invalid SQLCipher session configuration" }
+        val integrity = keystoreProvider.verifyIntegrity()
+        if (integrity is SecurityGuardResult.Failure) {
+            throw IllegalStateException("Integrity check failed: ${integrity.reason}")
+        }
     }
 
-    override fun findById(id: String): JournalEntry? = lock.withLock {
-        if (id.isBlank()) return@withLock null
-        databaseConfig.validateSession(keyAliasProvider())
-        entries[id]
+    override suspend fun list(): List<JournalEntry> {
+        ensureGuarded()
+        return lock.withLock { store.values.toList() }
     }
 
-    override fun listAll(): List<JournalEntry> = lock.withLock {
-        databaseConfig.validateSession(keyAliasProvider())
-        entries.values.toList()
+    override suspend fun get(id: String): JournalEntry? {
+        ensureGuarded()
+        return lock.withLock { store[id] }
     }
 
-    override fun deleteById(id: String): Boolean = lock.withLock {
-        if (id.isBlank()) return@withLock false
-        databaseConfig.validateSession(keyAliasProvider())
-        entries.remove(id) != null
+    override suspend fun upsert(entry: JournalEntry) {
+        ensureGuarded()
+        lock.withLock { store[entry.id] = entry }
+    }
+
+    override suspend fun delete(id: String): Boolean {
+        ensureGuarded()
+        return lock.withLock { store.remove(id) != null }
     }
 }
